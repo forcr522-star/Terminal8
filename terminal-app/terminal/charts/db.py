@@ -331,9 +331,9 @@ def owner_stats():
         x = row(r["owner"])
         x["templates"] = r["n"] or 0
         x["saved"] = max(x["saved"], r["s"] or 0.0)
-    for r in store.query("SELECT owner, MAX(saved) AS s FROM chart_ws GROUP BY owner", ()):
+    for r in store.query("SELECT owner, MAX(k='main') AS w, MAX(saved) AS s FROM chart_ws GROUP BY owner", ()):
         x = row(r["owner"])
-        x["workspace"] = True
+        x["workspace"] = bool(r["w"])          # hanya tata letak "main"; "laststyle" = setelan terakhir alat gambar
         x["saved"] = max(x["saved"], r["s"] or 0.0)
     return out
 

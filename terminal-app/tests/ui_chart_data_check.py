@@ -26,7 +26,10 @@ EMPTY = dict(format="terminal-chart", version=1, kind="backup", scope="all", tpl
 
 # database CHART dikosongkan lewat API (impor GANTI dengan cadangan kosong) -> uji bisa diulang pada server yang sama
 WIPE = """async f=>{const r=await fetch('/api/chart/import?mode=replace&parts=drawings,templates',{method:'POST',
-  headers:{'X-Terminal-Chart':'1'},body:new Blob([JSON.stringify(f)])});return r.status}"""
+  headers:{'X-Terminal-Chart':'1'},body:new Blob([JSON.stringify(f)])});
+  await fetch('/api/chart/workspace',{method:'POST',headers:{'Content-Type':'application/json','X-Terminal-Chart':'1'},
+    body:JSON.stringify({k:'laststyle',u:Date.now(),ws:{v:1,tools:{}}})});            // setelan terakhir alat gambar ikut dikosongkan
+  return r.status}"""
 ADD_FIB = """()=>{const p=T.CA.cur.panes[0],c=p.chart,b=c.bars,n=b.length,L=p.layer;
   const D=T.CT.newStyle({id:T.CS.newId(),tool:'fibret',pts:[{t:b[n-60][0],p:b[n-60][3]},{t:b[n-12][0],p:b[n-12][2]}],c:Date.now()},c.tf);
   L.store.add(D);L.select(D.id);return D.id}"""
@@ -42,6 +45,24 @@ def file(name, data):
     with open(p, "wb") as f:
         f.write(data if isinstance(data, bytes) else json.dumps(data).encode())
     return p
+
+
+def pick_w(pg, v):
+    """Tebal garis di dialog pengaturan gambar (tombol garis ala TradingView)."""
+    pg.click(".ct-props .cp-lb[data-k='w']")
+    pg.wait_for_selector(".ca-pop.cp-lm")
+    pg.click(f".ca-pop.cp-lm .ca-mi[data-v='{v}']")
+    pg.wait_for_timeout(60)
+
+
+def pick_lv0(pg, hexv):
+    """Warna level pertama Fibonacci lewat pemilih warna (kode hex + Enter, Esc menutup pemilih saja)."""
+    pg.locator(".ct-props .cp-lvg .cp-cb").first.click()
+    pg.wait_for_selector(".ca-pop.cp-pop")
+    pg.fill(".cp-pop .cp-hex", hexv)
+    pg.press(".cp-pop .cp-hex", "Enter")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(100)
 
 
 def ask_ready(pg):
@@ -93,7 +114,7 @@ def desktop(b, errs):
     lv_ok = pg.evaluate("""()=>{const r=document.querySelector('.ct-props .ct-rowc'),n=r.nextElementSibling;
       return r.scrollHeight<=r.clientHeight+1&&r.getBoundingClientRect().bottom<=n.getBoundingClientRect().top+1}""")
     check(lv_ok, "dialog Fibonacci: daftar level tidak menumpuk baris di bawahnya")
-    pg.locator(".ct-props .ct-row", has_text="Tebal garis").locator("select").select_option("3")
+    pick_w(pg, 3)
     pg.click(".ct-props .ct-tplb")
     pg.wait_for_selector(".ca-pop.cd-menu")
     up = pg.evaluate("()=>document.querySelector('.ca-pop.cd-menu').getBoundingClientRect().bottom<=document.querySelector('.ct-props .ct-tplb').getBoundingClientRect().top+1")
@@ -112,8 +133,8 @@ def desktop(b, errs):
     lv0 = pg.evaluate(LV0)
     check(name0 == "Setelan 1" and pg.evaluate(TPLS, "fibret") == [["Setelan 1", 3, lv0, False]],
           f"simpan template 'Setelan 1' (tebal 3) dari dialog [{name0}]")
-    pg.locator(".ct-props .ct-row", has_text="Tebal garis").locator("select").select_option("1")
-    pg.locator(".ct-props input[type=color]").first.fill("#ff0000")
+    pick_w(pg, 1)
+    pick_lv0(pg, "ff0000")
     pg.click(".ct-props .ct-tplb")
     menu_item(pg, "Simpan setelan sebagai template")
     ask_ready(pg)
@@ -338,12 +359,15 @@ def other_tools(b, errs):
     pg.evaluate(STYLE, {"c": "#ff00aa", "w": 4, "el": True})
     tpl_from_toolbar(pg, "Simpan setelan", "Trend Pink")
     pg.evaluate(ADD, ["trend", 2, "Support kuat"])
+    inh = pg.evaluate(CUR)["s"]                  # garis tren baru mewarisi setelan terakhir alat ini (tanpa teks)
+    pg.evaluate(STYLE, {"c": "#00ff00", "w": 1, "el": False})
     before = pg.evaluate(CUR)
     tpl_from_toolbar(pg, "Trend Pink")
     after = pg.evaluate(CUR)
-    check(before["s"].get("c") != "#ff00aa" and after["s"].get("c") == "#ff00aa" and after["s"].get("w") == 4 and after["s"].get("el") is True
+    check(inh.get("c") == "#ff00aa" and inh.get("w") == 4 and before["s"].get("c") == "#00ff00"
+          and after["s"].get("c") == "#ff00aa" and after["s"].get("w") == 4 and after["s"].get("el") is True
           and after["txt"] == "Support kuat" and after["pts"] == before["pts"],
-          "garis tren: template 'Trend Pink' dipakai (warna, tebal, perpanjang); teks & posisi gambar tetap")
+          "garis tren: garis baru mewarisi setelan terakhir; template 'Trend Pink' dipakai (warna, tebal, perpanjang); teks & posisi gambar tetap")
 
     # Elliott impuls: simpan "EW Kuning" -> pakai -> jadikan bawaan -> Elliott baru (digambar dengan klik) memakai bawaan
     pg.evaluate(ADD, ["ew_imp", 6, None])

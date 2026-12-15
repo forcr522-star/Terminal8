@@ -20,8 +20,83 @@ CT.def=(name,spec)=>{spec.name=name;CT.TOOLS[name]=spec;return spec};
 CT.UDK='tm.chart.tooldef.v1';
 CT.defTpl=tool=>(CS.tpl&&CS.tpl.defaultFor(tool))||null;
 CT.userDef=tool=>{const t=CT.defTpl(tool);if(t)return CS.clone(t.s||{});const all=CS.owner==='admin'?T.ls.get(CT.UDK,{})||{}:{};return Object.assign({},all[tool]||{})};   // gaya lama per browser = milik admin
-// gambar baru: gaya + visibilitas timeframe dari template bawaan (timeframe tempat menggambar selalu terlihat)
-CT.newStyle=(D,tf)=>{D.s=CT.userDef(D.tool);const t=CT.defTpl(D.tool);if(t&&t.tfh&&t.tfh.length){const h=t.tfh.filter(x=>x!==tf);if(h.length)D.tfh=h}return D};
+
+// ------------------------------------------------------------------ SETELAN TERAKHIR PER ALAT (perilaku TradingView)
+// Setiap kali gaya sebuah gambar diubah (dialog pengaturan, toolbar melayang, pakai template, gaya pabrik), gaya itu + visibilitas
+// timeframe-nya dicatat sebagai "setelan terakhir" alat tersebut -> gambar BARU alat yang sama langsung memakai setelan itu.
+// ISI TEKS tidak pernah ikut (tersimpan terpisah di D.txt), begitu juga kunci yang ditentukan saat menggambar (tl.nostick,
+// mis. bentuk tertutup Polyline). Menjadikan template "bawaan" (★) juga menjadi setelan terakhir alat itu.
+// Tersimpan per PEMILIK (admin / alamat IP): localStorage + database server (workspace "laststyle", versi terbaru menang per
+// alat) -> sama di semua perangkat pemilik yang sama. Prioritas gambar baru: setelan terakhir > template bawaan ★ > gaya pabrik.
+const LS_LAST='tm.chart.last.v1',WS_LAST='laststyle';
+const LAST={
+  owner:null,m:{},t:0,dirty:false,synced:0,busy:null,again:false,
+  _ld(){
+    if(this.owner===CS.owner)return;
+    clearTimeout(this.t);this.owner=CS.owner;this.dirty=false;this.synced=0;
+    const v=T.ls.get(CS.key(LS_LAST),null);this.m=v&&typeof v==='object'&&!Array.isArray(v)&&v.tools&&typeof v.tools==='object'?v.tools:{};
+    this.dirty=!!(v&&v.dirty);
+  },
+  _keep(){T.ls.set(CS.key(LS_LAST),{tools:this.m,dirty:this.dirty})},
+  get(tool){this._ld();const x=this.m[tool];return x&&!x.del&&x.s&&typeof x.s==='object'?x:null},
+  // simpan setelan alat `tool` (gaya s + timeframe tersembunyi tfh); isi teks & kunci nostick dibuang
+  put(tool,s,tfh){
+    this._ld();const tl=CT.TOOLS[tool];if(!tl)return;
+    const skip=new Set(['txt'].concat(tl.nostick||[])),st={};
+    for(const k in s||{})if(!skip.has(k)&&s[k]!==undefined)st[k]=CS.clone(s[k]);
+    const x={s:st,u:Math.max(Date.now(),((this.m[tool]||{}).u||0)+1)};if(Array.isArray(tfh)&&tfh.length)x.tfh=tfh.slice();
+    this.m[tool]=x;this._dirty();
+  },
+  // lepas setelan terakhir (template bawaan ★ dilepas): hanya bila setelan itu memang berasal dari template tersebut
+  dropIf(tool,s){
+    const x=this.get(tool);if(!x)return;
+    const a={},skip=new Set(['txt'].concat((CT.TOOLS[tool]||{}).nostick||[]));for(const k in s||{})if(!skip.has(k)&&s[k]!==undefined)a[k]=s[k];
+    if(JSON.stringify(x.s)!==JSON.stringify(a))return;
+    this.m[tool]={del:1,u:Math.max(Date.now(),(x.u||0)+1)};this._dirty();
+  },
+  _dirty(){this.dirty=true;this._keep();clearTimeout(this.t);this.t=setTimeout(()=>this.push(),1200)},
+  _doc(){let u=0;for(const k in this.m)u=Math.max(u,this.m[k].u||0);return {ws:{v:1,tools:this.m},u}},
+  _blocked(){return !CS.mgr||CS.mgr.dead||CS.mgr.paused},
+  async push(keep){
+    this._ld();if(!this.dirty||this._blocked())return;
+    if(this.busy){this.again=true;return}
+    const owner=this.owner,d=this._doc(),snap=JSON.stringify(this.m);
+    this.busy=CS.post('/api/chart/workspace',{k:WS_LAST,ws:d.ws,u:d.u},keep).then(()=>{
+      if(this.owner===owner&&JSON.stringify(this.m)===snap){this.dirty=false;this._keep()}
+    }).catch(()=>{}).finally(()=>{this.busy=null;if(this.again){this.again=false;if(this.dirty)this._dirty()}});
+    return this.busy;
+  },
+  // ambil salinan server (perangkat lain) dan gabungkan per alat: yang lebih baru menang; sisa yang lebih baru dikirim balik
+  async sync(force){
+    this._ld();if(this._blocked())return;
+    if(!force&&Date.now()-this.synced<20000)return;
+    const owner=this.owner;this.synced=Date.now();
+    try{
+      const d=await CS.get('chart/workspace',{k:WS_LAST});if(this.owner!==owner)return;
+      const r=d&&d.ws&&d.ws.tools&&typeof d.ws.tools==='object'?d.ws.tools:{};let mine=false,got=false;
+      for(const k in r){const a=r[k],b=this.m[k];if(!a||typeof a!=='object'||!CT.TOOLS[k])continue;if(!b||(a.u||0)>(b.u||0)){this.m[k]=a;got=true}}
+      for(const k in this.m){const a=r[k],b=this.m[k];if(!a||(b.u||0)>(a.u||0))mine=true}
+      if(got)this._keep();
+      if(mine){this.dirty=true;this._keep();this.push()}
+    }catch(e){}
+  },
+};
+CT.last=LAST;
+addEventListener('pagehide',()=>{try{if(LAST.owner===CS.owner&&LAST.dirty)LAST.push(true)}catch(e){}});
+// perubahan tersimpan (Store.commit) -> bila gaya / visibilitas timeframe berubah, jadikan setelan terakhir alat itu
+CS.onCommit=(d,before)=>{
+  if(!d||!before||!CT.TOOLS[d.tool])return;
+  if(JSON.stringify(before.s||{})===JSON.stringify(d.s||{})&&JSON.stringify(before.tfh||[])===JSON.stringify(d.tfh||[]))return;
+  LAST.put(d.tool,d.s||{},d.tfh);
+};
+// gambar baru: setelan terakhir alat itu, atau template bawaan ★, atau gaya pabrik. Timeframe tempat menggambar selalu terlihat.
+CT.newStyle=(D,tf)=>{
+  const L=LAST.get(D.tool);let tfh;
+  if(L){D.s=CS.clone(L.s||{});tfh=L.tfh}
+  else{D.s=CT.userDef(D.tool);const t=CT.defTpl(D.tool);tfh=t&&t.tfh}
+  if(Array.isArray(tfh)&&tfh.length){const h=tfh.filter(x=>x!==tf);if(h.length)D.tfh=h}
+  return D;
+};
 
 // ------------------------------------------------------------------ geometri
 const G=CT.G={};
@@ -61,7 +136,7 @@ const curvePts=q=>{const out=[];const N=32;for(let i=0;i<=N;i++){const t=i/N,u=1
   else out.push({x:u*u*u*q.a.x+3*u*u*t*q.c1.x+3*u*t*t*q.c2.x+t*t*t*q.b.x,y:u*u*u*q.a.y+3*u*u*t*q.c1.y+3*u*t*t*q.c2.y+t*t*t*q.b.y})}return out};
 function text(c,q,S){
   const fs=q.fs||S.fs||12,lines=String(q.s==null?'':q.s).split('\n'),lh=Math.round(fs*1.3);
-  c.font=(q.b||(q.b==null&&S.b)?'700 ':'500 ')+fs+'px '+(q.mono?T.MONO:T.FONT);
+  c.font=(q.it?'italic ':'')+(q.b||(q.b==null&&S.b)?'700 ':'500 ')+fs+'px '+(q.mono?T.MONO:T.FONT);   // q.it: miring (hanya teks pengguna)
   let w=0;for(const l of lines)w=Math.max(w,c.measureText(l).width);
   const pad=q.pad!=null?q.pad:(q.bg?Math.round(fs*0.45):0),bw=w+pad*2,bh=lines.length*lh+pad*2;
   const bx=q.al==='center'?q.x-bw/2:q.al==='right'?q.x-bw:q.x,by=q.bl==='middle'?q.y-bh/2:q.bl==='bottom'?q.y-bh:q.y;
@@ -81,7 +156,7 @@ CT.render=(c,prims,S,E,hl)=>{
         if(q.ah)head(c,q.a,q.b,Math.max(9,w*4),col);if(q.at)head(c,q.b,q.a,Math.max(9,w*4),col);break}
       case 'pl':{const P=q.pts;if(!P||P.length<2)break;c.beginPath();c.moveTo(P[0].x,P[0].y);for(let i=1;i<P.length;i++)c.lineTo(P[i].x,P[i].y);if(q.close)c.closePath();
         if(q.f){c.fillStyle=q.f;c.fill()}if(q.c!==false){stroke(c,col,lw,d);c.lineJoin='round';c.lineCap='round';c.stroke()}
-        if(q.ah)head(c,P[P.length-2],P[P.length-1],Math.max(9,w*4),col);break}
+        if(q.ah)head(c,P[P.length-2],P[P.length-1],Math.max(9,w*4),col);if(q.at)head(c,P[1],P[0],Math.max(9,w*4),col);break}
       case 'e':{c.beginPath();c.ellipse(q.x,q.y,Math.max(0.5,Math.abs(q.rx)),Math.max(0.5,Math.abs(q.ry)),q.rot||0,q.a0||0,q.a1==null?Math.PI*2:q.a1,!!q.ccw);
         if(q.f){c.fillStyle=q.f;c.fill()}if(q.c!==false){stroke(c,col,lw,d);c.stroke()}break}
       case 'q':case 'cb':{c.beginPath();c.moveTo(q.a.x,q.a.y);if(q.k==='q')c.quadraticCurveTo(q.cp.x,q.cp.y,q.b.x,q.b.y);else c.bezierCurveTo(q.c1.x,q.c1.y,q.c2.x,q.c2.y,q.b.x,q.b.y);
@@ -465,7 +540,7 @@ CT.editText=(D,layer)=>{
   const m=T.modal('TEKS · '+(CT.TOOLS[D.tool].label||D.tool).toUpperCase(),body,'ct-txtm');setTimeout(()=>{ta.focus();ta.select()},30);
 };
 
-// ------------------------------------------------------------------ dialog properti (gaya · koordinat · visibilitas)
+// ------------------------------------------------------------------ spesifikasi properti gaya (dipakai dialog chart/props.js)
 const PROPS={
   c:{l:'Warna garis',t:'color'},w:{l:'Tebal garis',t:'sel',o:[[1,'1 px'],[2,'2 px'],[3,'3 px'],[4,'4 px'],[6,'6 px']]},
   d:{l:'Gaya garis',t:'sel',o:[[0,'Utuh'],[1,'Putus-putus'],[2,'Titik-titik'],[3,'Titik-garis']]},
@@ -483,90 +558,26 @@ const PROPS={
   mode:{l:'Proyeksi',t:'sel',o:[['pct','Persentase (%)'],['abs','Selisih harga']]},show:{l:'Selalu tampilkan teks',t:'bool'},
   ang:{l:'Tampilkan sudut',t:'bool'},ah:{l:'Panah di ujung',t:'bool'},cl:{l:'Bentuk tertutup',t:'bool'},
   src:{l:'Sumber harga',t:'sel',o:[['c','Close'],['hl2','(H+L)/2'],['hlc3','(H+L+C)/3'],['ohlc4','(O+H+L+C)/4']]},
+  // --- opsi rinci seperti TradingView (d = nilai bila belum pernah diatur; gambar lama tampil sama persis)
+  al:{l:'Ujung kiri',t:'bool'},ar:{l:'Ujung kanan',t:'bool'},mp:{l:'Titik tengah',t:'bool'},pl:{l:'Label harga',t:'bool'},
+  stP:{l:'Rentang harga',t:'bool',d:true},stC:{l:'Perubahan %',t:'bool',d:true},stB:{l:'Jumlah bar',t:'bool',d:true},
+  stT:{l:'Rentang waktu',t:'bool',d:true},stA:{l:'Sudut',t:'bool',d:true},
+  stp:{l:'Posisi statistik',t:'sel',o:[['l','Kiri'],['c','Tengah'],['r','Kanan']],d:'r'},sta:{l:'Selalu tampilkan statistik',t:'bool',d:true},
+  it:{l:'Miring',t:'bool'},fon:{l:'Latar',t:'bool',d:true},bgon:{l:'Latar teks',t:'bool'},bdon:{l:'Bingkai',t:'bool'},bdc:{l:'Warna bingkai',t:'color'},
+  tah:{l:'Perataan horizontal',t:'sel',o:[['l','Kiri'],['c','Tengah'],['r','Kanan']],d:'c'},
+  tav:{l:'Perataan vertikal',t:'sel',o:[['t','Atas'],['m','Tengah'],['b','Bawah']],d:'t'},
+  mc:{l:'Warna garis tengah',t:'color'},mw:{l:'Tebal garis tengah',t:'w',d:1},md:{l:'Gaya garis tengah',t:'d',d:1},
+  tlc:{l:'Warna garis tren',t:'color',d:'#8a94a6'},tlw:{l:'Tebal garis tren',t:'w',d:1},tld:{l:'Gaya garis tren',t:'d',d:1},
+  one:{l:'Satu warna',t:'bool'},oc:{l:'Warna semua level',t:'color'},
+  pct:{l:'Nilai level',t:'sel',o:[[false,'Angka (0.618)'],[true,'Persen (61.8%)']],d:false},
+  lpv:{l:'Posisi vertikal label',t:'sel',o:[['t','Atas'],['m','Tengah'],['b','Bawah']],d:'m'},
+  lfs:{l:'Ukuran label',t:'sel',o:[8,9,10,11,12,13,14,16,18,20,24].map(v=>[v,v+' px'])},
 };
+PROPS.lp.o=[['l','Kiri'],['c','Tengah'],['r','Kanan']];PROPS.lp.d='l';
 CT.PROPS=PROPS;
 const EMOJI=['🚀','📈','📉','🔥','⚠️','✅','❌','💰','🎯','⭐','💎','🐂','🐻','⏰','📌','👀','🤔','💡','🔔','🏁'];
 CT.EMOJI=EMOJI;
-const colorIn=(val,onCh)=>{const i=h('input',{type:'color',class:'ct-col',value:CE.hexOf(val||'#000000')});i.addEventListener('input',()=>onCh(i.value));return i};
-CT.openProps=(D,layer,tab)=>{
-  document.querySelectorAll('.tm-modal.ct-props').forEach(x=>x.remove());
-  const tl=CT.TOOLS[D.tool];if(!tl)return;
-  const c=layer.c,store=layer.store,before=CS.clone(CS.pack(D));
-  let S=Object.assign({},tl.def,D.s);
-  const live=()=>{D.s=Object.assign({},D.s);store.touch(D)};
-  const set=(k,v)=>{D.s=Object.assign({},D.s,{[k]:v});S[k]=v;live()};
-  const row=(label,ctl)=>h('label',{class:'ct-row'},h('span',null,label),ctl);
-  // --- tab gaya (dibangun ulang saat template dipakai dari dialog ini)
-  const style=h('div',{class:'ct-tab'});
-  const fillStyle=()=>{style.replaceChildren();
-  for(const k of (tl.props||['c','w','d'])){
-    const sp=PROPS[k];if(!sp)continue;
-    let ctl;
-    if(sp.t==='color')ctl=colorIn(S[k],v=>set(k,v));
-    else if(sp.t==='bool'){ctl=h('input',{type:'checkbox'});ctl.checked=!!S[k];ctl.onchange=()=>set(k,ctl.checked)}
-    else if(sp.t==='sel'){ctl=h('select');sp.o.forEach(([v,l])=>ctl.append(h('option',{value:v,selected:String(v)===String(S[k])},l)));ctl.onchange=()=>set(k,isNaN(+ctl.value)?ctl.value:+ctl.value)}
-    else if(sp.t==='range'){ctl=h('input',{type:'range',min:'0',max:'1',step:'0.05',value:String(S[k]!=null?S[k]:0.2)});ctl.oninput=()=>set(k,+ctl.value)}
-    else if(sp.t==='num'){ctl=h('input',{type:'number',class:'in',min:sp.min,max:sp.max,step:sp.step||'any',value:String(S[k]!=null?S[k]:'')});ctl.oninput=()=>{const v=+ctl.value;if(isFinite(v)&&ctl.value!=='')set(k,v)}}
-    else if(sp.t==='text'){ctl=h('textarea',{class:'ct-ta',rows:'3',maxlength:'4000'});ctl.value=D.txt||'';ctl.oninput=()=>{D.txt=ctl.value;live()};ctl.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()})}
-    else if(sp.t==='emoji'){ctl=h('div',{class:'ct-emo'});EMOJI.forEach(em=>ctl.append(h('button',{type:'button',class:em===S.em?'on':'',onclick:ev=>{ev.preventDefault();set('em',em);[...ctl.children].forEach(b=>b.classList.toggle('on',b.textContent===em))}},em)))}
-    else if(sp.t==='levels'){ctl=levelsEditor(S,set)}
-    style.append(sp.t==='levels'||sp.t==='text'||sp.t==='emoji'?h('div',{class:'ct-row ct-rowc'},h('span',null,sp.l),ctl):row(sp.l,ctl));
-  }};
-  fillStyle();
-  // --- tab koordinat (waktu & harga tiap titik, presisi data)
-  const coord=h('div',{class:'ct-tab'});
-  if(tl.scr)coord.append(h('div',{class:'mut'},'Teks ini menempel pada posisi layar chart (bukan harga/waktu).'));
-  else D.pts.forEach((q,i)=>{
-    const tIn=h('input',{class:'in',value:CE.fmtDate(q.t,c.th.tz),title:'Format: DD Mon YYYY HH:MM (zona waktu chart)'});
-    const pIn=h('input',{class:'in',type:'number',step:'any',value:CE.fmtPrice(q.p,c.prec)});
-    tIn.onchange=()=>{const t=CT.parseDate(tIn.value,c.th.tz);tIn.classList.toggle('bad',t==null);if(t!=null){D.pts[i]={t,p:D.pts[i].p};live()}};
-    pIn.oninput=()=>{const v=+pIn.value;if(isFinite(v)&&pIn.value!==''){D.pts[i]={t:D.pts[i].t,p:v};live()}};
-    coord.append(h('div',{class:'ct-row'},h('span',null,'Titik '+(i+1)),h('div',{class:'ct-xy'},tIn,pIn)));
-  });
-  // --- tab visibilitas per timeframe
-  const vis=h('div',{class:'ct-tab'});
-  const fillVis=()=>{
-    vis.replaceChildren();const hidden=new Set(D.tfh||[]);
-    vis.append(h('div',{class:'mut',style:{marginBottom:'8px'}},'Centang timeframe tempat gambar ini DITAMPILKAN.'));
-    const grid=h('div',{class:'ct-tfs'});
-    CE.TF_ORDER.forEach(tf=>{const cb=h('input',{type:'checkbox'});cb.checked=!hidden.has(tf);cb.onchange=()=>{if(cb.checked)hidden.delete(tf);else hidden.add(tf);D.tfh=[...hidden];live()};grid.append(h('label',null,cb,' '+CE.TF_LABEL[tf]))});
-    vis.append(grid);
-  };
-  fillVis();
-  // template dipakai di dialog ini: pratinjau langsung, OK menyimpan, Batal/Esc mengembalikan gaya semula
-  const applyStyle=(st,tfh)=>{D.s=CS.clone(st||{});if(tfh&&tfh.length)D.tfh=tfh.slice();else delete D.tfh;S=Object.assign({},tl.def,D.s);fillStyle();fillVis();live()};
-  const tabs=[['Gaya',style],['Koordinat',coord],['Visibilitas',vis]];
-  const body=h('div',{class:'ct-dlg ct-pdlg'});
-  const bar=T.tabs(tabs.map((t,i)=>({id:String(i),label:t[0]})),String(tab||0),id=>{tabs.forEach((t,i)=>t[1].style.display=String(i)===id?'':'none')},'sm');
-  tabs.forEach((t,i)=>t[1].style.display=String(i)===String(tab||0)?'':'none');
-  let done=false;
-  const ok=()=>{done=true;store.commit(D,before);m.close()};
-  const cancel=()=>{if(!done){Object.assign(D,CS.clone(before));if(!before.tfh)delete D.tfh;if(before.txt===undefined)delete D.txt;store.touch(D)}};
-  const tplBtn=h('button',{class:'btn ct-tplb',title:'Template '+(tl.label||D.tool)+': simpan gaya ini, pakai template tersimpan, jadikan bawaan, kelola',
-    onclick:()=>{if(CT.tplMenu)CT.tplMenu(tplBtn,D,{apply:applyStyle,inDialog:true,tf:c.tf})}},h('span',{class:'ic',html:CT.ICON.tpl||''}),'Template',h('span',{class:'cv'},'▾'));
-  body.append(bar,...tabs.map(t=>t[1]),h('div',{class:'ct-dact'},tplBtn,
-    h('span',{style:{flex:1}}),h('button',{class:'btn',onclick:()=>m.close()},'Batal'),h('button',{class:'btn on',onclick:ok},'OK')));
-  const m=T.modal((tl.label||D.tool).toUpperCase(),body,'ct-props');
-  // ditutup tanpa OK (tombol ×, Esc, klik latar, Batal) -> perubahan pratinjau dikembalikan
-  const mo=new MutationObserver(()=>{if(!m.wrap.isConnected){mo.disconnect();cancel()}});mo.observe(document.body,{childList:true});
-  m.wrap.addEventListener('keydown',e=>{if(e.key==='Escape')return;if(e.key==='Enter'&&e.target.tagName!=='TEXTAREA'){e.preventDefault();ok()}e.stopPropagation()});   // Esc = batal (pratinjau dikembalikan)
-  return m;
-};
-function levelsEditor(S,set){
-  const box=h('div',{class:'ct-lvs'});
-  const draw=()=>{
-    box.replaceChildren();
-    (S.lv||[]).forEach((L,i)=>{
-      const on=h('input',{type:'checkbox'});on.checked=L.on!==false;on.onchange=()=>{upd(i,{on:on.checked})};
-      const v=h('input',{class:'in',type:'number',step:'any',value:String(L.v)});v.onchange=()=>{const x=+v.value;if(isFinite(x))upd(i,{v:x})};
-      const col=colorIn(L.c,cc=>upd(i,{c:cc}));
-      box.append(h('div',{class:'ct-lv'},on,v,col,h('button',{class:'btn ct-x',title:'Hapus level',onclick:e=>{e.preventDefault();const a=S.lv.slice();a.splice(i,1);set('lv',a);draw()}},'×')));
-    });
-    box.append(h('button',{class:'btn',onclick:e=>{e.preventDefault();const a=(S.lv||[]).slice();a.push({v:1.272,c:'#9c27b0',on:true});set('lv',a);draw()}},'+ Level'));
-  };
-  const upd=(i,o)=>{const a=S.lv.map(x=>Object.assign({},x));Object.assign(a[i],o);set('lv',a)};
-  draw();return box;
-}
+// dialog pengaturan gambar (gaya TradingView): chart/props.js -> CT.openProps
 // "15 Jan 2025 13:30" / "2025-01-15 13:30" pada zona waktu chart -> detik UTC
 CT.parseDate=(s,tz)=>{
   s=String(s||'').trim();let Y,M,D,hh=0,mm=0,m;

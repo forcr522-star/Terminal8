@@ -111,7 +111,10 @@ const tfhOf=D=>D.tfh&&D.tfh.length?D.tfh.slice():undefined;
 // timeframe chart yang sedang dipakai tidak ikut disembunyikan (gambar tidak "hilang" begitu template dipakai)
 const hideFor=(tfh,tf)=>{if(!Array.isArray(tfh)||!tfh.length)return null;const x=tfh.filter(v=>v!==tf);return x.length?x:null};
 const isDef=t=>{const d=CS.tpl.defaultFor(t.tool);return !!d&&d.id===t.id};
-const unsetDefault=tool=>{for(const x of CS.tpl.list(tool))if(x.def){const c=Object.assign({},x);delete c.def;CS.tpl.put(c)}};
+// ★ dilepas: setelan terakhir alat itu ikut dilepas bila memang berasal dari template tersebut (gambar baru kembali ke gaya pabrik)
+const unsetDefault=tool=>{for(const x of CS.tpl.list(tool))if(x.def){const c=Object.assign({},x);delete c.def;CS.tpl.put(c);if(CT.last)CT.last.dropIf(tool,x.s)}};
+// ★ dipasang: template itu langsung menjadi setelan terakhir alat (gambar baru memakainya, seperti "bawaan" TradingView)
+const starDefault=t=>{CS.tpl.setDefault(t.id,true);if(CT.last)CT.last.put(t.tool,t.s||{},t.tfh)};
 // pakai template t (null = gaya pabrik) pada gambar D. Dari dialog pengaturan: pratinjau (OK menyimpan). Selain itu: 1 langkah undo.
 function use(D,o,t){
   const st=t?CS.clone(t.s||{}):{},hide=t?hideFor(t.tfh,tfOf(o)):(tfhOf(D)||null);
@@ -136,7 +139,7 @@ async function saveAs(D){
 function makeDefault(D){
   const tool=D.tool,ex=CS.tpl.byName(tool,'Bawaan');
   const t=CS.tpl.put({id:ex?ex.id:CS.tplId(),tool,name:'Bawaan',s:fullStyle(D),tfh:tfhOf(D),c:ex?ex.c:Date.now()});
-  CS.tpl.setDefault(t.id,true);
+  starDefault(t);
   T.toast('Bawaan disimpan',labelOf(tool)+' baru akan memakai setelan ini (template "Bawaan" ★).','ok',3000);
 }
 CD.saveAs=saveAs;CD.use=use;CD.swatch=swatch;
@@ -214,7 +217,7 @@ CD.manager=(x={})=>{
       h('span',{class:'cd-sw',html:swatch(t.tool,t.s)}),
       h('div',{class:'cd-tn'},h('b',null,t.name),h('small',null,meta)),
       CA.btn(d?CA.IC.starF:CA.IC.star,d?'Bawaan gambar '+labelOf(t.tool)+' baru — klik untuk melepas':'Jadikan bawaan gambar '+labelOf(t.tool)+' baru',
-        ()=>{if(d)unsetDefault(t.tool);else CS.tpl.setDefault(t.id,true)},'cd-star'+(d?' on':'')),
+        ()=>{if(d)unsetDefault(t.tool);else starDefault(t)},'cd-star'+(d?' on':'')),
       can?h('button',{class:'btn cd-use',title:'Pakai template ini pada gambar yang dipilih',onclick:()=>{if(use(D,o,t))m.close()}},'Pakai'):null,
       CA.btn(CT.ICON.pen,'Ganti nama',()=>rename(t)),
       CA.btn(CT.ICON.download,'Unduh template ini (.json)',()=>dlTemplates([t],[t.tool],labelOf(t.tool)+'-'+t.name)),

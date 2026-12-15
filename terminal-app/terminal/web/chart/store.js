@@ -131,6 +131,7 @@ class Store{
     if(!this.map.has(d.id))this.map.set(d.id,d);
     this._mark(d);
     if(before&&JSON.stringify(pack(before))!==JSON.stringify(pack(d)))this._hist(clone(pack(before)),clone(pack(d)));
+    if(CS.onCommit)try{CS.onCommit(d,before)}catch(e){console.error(e)}       // tools.js: catat "setelan terakhir" alat bila gayanya berubah
     this.emit('put',d.id);
   }
   touch(d){this.emit('live',d&&d.id)}                         // perubahan sementara (sedang digeser): gambar ulang saja

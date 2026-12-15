@@ -879,6 +879,7 @@ def test_admin_lists_downloads_and_deletes_data_per_ip(keyed, chartdb):
     db.save(I1, sym, [drawing(1, 10), drawing(2, 10)])
     db.tpl_save(I1, [tpl(1, 10)])
     db.ws_save(I2, "main", {"layout": "2v"}, 10)
+    db.ws_save(I1, "laststyle", {"v": 1, "tools": {"trend": {"s": {"c": "#ff0000"}, "u": 9}}}, 10)   # setelan terakhir alat gambar
     db.save(A, sym, [drawing(9, 10)])
     store.execute("INSERT INTO chart_profile(id,name,nkey,salt,hash,iters,tv,created,seen) VALUES(?,?,?,?,?,?,1,5,6)",
                   ("1" * 16, "Budi", "budi", "0" * 32, "0" * 64, 1000))
@@ -889,6 +890,7 @@ def test_admin_lists_downloads_and_deletes_data_per_ip(keyed, chartdb):
     assert set(rows) == {I1, I2, P1} and d["me"] == A and d["admin"]["drawings"] == 1 and d["admin_per_ip"] is False
     assert (rows[I1]["kind"], rows[I1]["label"], rows[I1]["drawings"], rows[I1]["pairs"], rows[I1]["templates"]) == ("ip", "IP 203.0.113.7", 2, 1, 1)
     assert (rows[I2]["drawings"], rows[I2]["workspace"]) == (0, True) and rows[I1]["saved"] > 0
+    assert rows[I1]["workspace"] is False                                     # "laststyle" bukan tata letak (workspace "main")
     assert (rows[P1]["kind"], rows[P1]["name"], rows[P1]["drawings"]) == ("legacy", "Budi", 1)
     assert not ({"hash", "salt", "nkey"} & set(rows[P1]))
     ex = keyed.get(f"/api/chart/export?owner={I1}", headers=_at("198.51.100.2", ADM))
@@ -899,6 +901,7 @@ def test_admin_lists_downloads_and_deletes_data_per_ip(keyed, chartdb):
     assert keyed.post("/api/chart/owners", json=body, headers=ADM).status_code == 403          # tanpa header CSRF
     r = keyed.post("/api/chart/owners", json=body, headers=hd).json()
     assert r["ok"] and (r["removed"]["chart_drawing"], r["removed"]["chart_tpl"]) == (2, 1) and db.counts(I1) == {}
+    assert r["removed"]["chart_ws"] == 1 and db.ws_get(I1, "laststyle")["ws"] is None   # setelan terakhir ikut terhapus
     assert keyed.post("/api/chart/owners", json={"action": "delete", "owner": P1}, headers=hd).json()["removed"]["chart_profile"] == 1
     for bad, code in (({"action": "delete", "owner": A}, 422), ({"action": "delete", "owner": "ip:1.2.3"}, 422),
                       ({"action": "nuke", "owner": I2}, 422)):
@@ -1175,7 +1178,7 @@ def test_frontend_market_chart_tab_for_admin_and_user():
     assert "{id:'chart',label:'Chart'}" in mk and "T.Views.marketChart(body,{asset})" in mk and "{id:'heatmap',label:'Heatmap'}" in mk
     v = (WEB / "v_chart.js").read_text()
     files = re.findall(r"'(chart/[a-z]+\.js)'", v)
-    assert files == ["chart/engine.js", "chart/store.js", "chart/tools.js", "chart/tooldefs.js", "chart/app.js", "chart/data.js"]
+    assert files == ["chart/engine.js", "chart/store.js", "chart/tools.js", "chart/tooldefs.js", "chart/props.js", "chart/app.js", "chart/data.js"]
     assert all((WEB / f).is_file() for f in files + ["chart/chart.css"])
     assert "T.role!=='admin'" not in v and "#market/chart" in v and "chart/me" in v   # admin & user; alamat lama #chart dialihkan
     st = (WEB / "chart" / "store.js").read_text()

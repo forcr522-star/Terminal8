@@ -12,7 +12,7 @@
 // =====================================================================================================================
 (function(){
 const h=T.h;
-const FILES=['chart/engine.js','chart/store.js','chart/tools.js','chart/tooldefs.js','chart/app.js','chart/data.js'];
+const FILES=['chart/engine.js','chart/store.js','chart/tools.js','chart/tooldefs.js','chart/props.js','chart/app.js','chart/data.js'];
 const ver=()=>window.__V?'?v='+encodeURIComponent(window.__V):'';
 let P=null;
 // skrip diunduh paralel tetapi dijalankan berurutan (async=false), CSS ditunggu agar ukuran chart benar sejak awal

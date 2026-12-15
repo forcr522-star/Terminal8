@@ -14,7 +14,7 @@ const PL=(pts,o)=>Object.assign({k:'pl',pts},o);
 const TX=(x,y,s,o)=>Object.assign({k:'t',x,y,s},o);
 const EL=(x,y,rx,ry,o)=>Object.assign({k:'e',x,y,rx,ry},o);
 const box=(x0,y0,x1,y1)=>[{x:x0,y:y0},{x:x1,y:y0},{x:x1,y:y1},{x:x0,y:y1}];
-const fill=S=>S.f?CE.rgba(S.f,S.fo!=null?S.fo:0.15):null;
+const fill=S=>S.f&&S.fon!==false?CE.rgba(S.f,S.fo!=null?S.fo:0.15):null;   // fon:false = latar dimatikan (warna tetap diingat)
 const tag=(E,col)=>({bg:CE.rgba(E.th.bg,0.88),bd:CE.rgba(col||GRAY,0.55),c:E.th.text,fs:11,mono:true});
 const FIBC={0:'#8a94a6',0.236:'#f23645',0.382:'#ff9800',0.5:'#4caf50',0.618:'#26a69a',0.786:'#00bcd4',1:'#8a94a6',1.272:'#9c27b0',1.414:'#e91e63',
   1.618:'#4c8dff',2:'#f23645',2.618:'#f23645',3:'#9c27b0',3.618:'#9c27b0',4.236:'#e91e63',0.25:'#ff9800',0.75:'#00bcd4',1.5:'#9c27b0',1.75:'#e91e63'};
@@ -22,47 +22,79 @@ const PAL=['#8a94a6','#f23645','#ff9800','#4caf50','#26a69a','#00bcd4','#4c8dff'
 const lv=(vals,off=[])=>vals.map((v,i)=>({v,c:FIBC[v]||PAL[i%PAL.length],on:!off.includes(v)}));
 const on=S=>(S.lv||[]).filter(l=>l.on!==false);
 const fl=v=>String(+(+v).toFixed(3));
+const lvTxt=(v,S)=>S.pct?fl(v*100)+'%':fl(v);                                  // nilai level: angka (0.618) / persen (61.8%)
+const lvc=(S,l)=>S.one?(S.oc||S.c||GRAY):l.c;                                   // "satu warna" untuk semua level
+const tlo=S=>({d:S.tld!=null?S.tld:1,w:S.tlw||1,c:S.tlc||GRAY});               // garis tren pada alat Fibonacci (warna/tebal/gaya)
+// teks pengguna pada garis 2 titik: perataan horizontal (l = ujung kiri, c = tengah, r = ujung kanan) & vertikal (t = di atas
+// garis, m = tepat di garis, b = di bawah). Bawaan: tengah, di atas garis (sama dengan versi sebelumnya).
+const lineText=(a,b,D,S)=>{
+  const ah=S.tah||'c',av=S.tav||'t',lo=a.x<=b.x?a:b,hi=a.x<=b.x?b:a,p=ah==='l'?lo:ah==='r'?hi:G.mid(a,b);
+  return TX(p.x,p.y+(av==='t'?-6:av==='b'?6:0),D.txt,{al:ah==='l'?'left':ah==='r'?'right':'center',bl:av==='t'?'bottom':av==='b'?'top':'middle',
+    c:S.tc||S.c,fs:S.fs||12,b:S.b,it:S.it});
+};
 const isHigh=(P,i)=>{const a=P[i-1],b=P[i+1],y=P[i].y;if(a&&b)return y<(a.y+b.y)/2;if(a)return y<a.y;if(b)return y<b.y;return true};
 const ptLabel=(P,i,s,col,E,o)=>{const up=isHigh(P,i);return TX(P[i].x,P[i].y+(up?-8:8),s,Object.assign({al:'center',bl:up?'bottom':'top',c:col,fs:12,b:true},o))};
 const idx=(E,t)=>Math.round(E.it(t));
 const rng=(E,a,b)=>{let i0=idx(E,a),i1=idx(E,b);if(i0>i1)[i0,i1]=[i1,i0];return [Math.max(0,i0),Math.min(E.lim,i1)]};
 const offY=(a,b,c)=>Math.abs(b.x-a.x)<1e-6?c.y-a.y:c.y-(a.y+(b.y-a.y)*(c.x-a.x)/(b.x-a.x));
-const stats=(D,E,a,b)=>{const [A,B]=D.pts,dp=B.p-A.p,n=Math.round(E.it(B.t)-E.it(A.t));
-  return F.sgn(dp,E.fp)+' ('+F.pct(A.p,B.p)+')\n'+n+' bar · '+CE.fmtSpan(B.t-A.t)+(a&&b?' · '+F.ang(a,b)+'°':'')};
+// statistik garis: tiap bagian bisa dimatikan (stP rentang harga, stC perubahan %, stB jumlah bar, stT rentang waktu, stA sudut)
+const stats=(D,E,a,b,S)=>{S=S||{};const [A,B]=D.pts,dp=B.p-A.p,n=Math.round(E.it(B.t)-E.it(A.t));
+  const l1=[S.stP!==false?F.sgn(dp,E.fp):null,S.stC!==false?'('+F.pct(A.p,B.p)+')':null].filter(Boolean).join(' ');
+  const l2=[S.stB!==false?n+' bar':null,S.stT!==false?CE.fmtSpan(B.t-A.t):null,a&&b&&S.stA!==false?F.ang(a,b)+'°':null].filter(Boolean).join(' · ');
+  return [l1,l2].filter(Boolean).join('\n')};
 const srcV=(b,s)=>s==='hl2'?(b[2]+b[3])/2:s==='hlc3'?(b[2]+b[3]+b[4])/3:s==='ohlc4'?(b[1]+b[2]+b[3]+b[4])/4:b[4];
 
 // ===================================================================================================================== GARIS
-const LP=['c','w','d','el','er','st'];
-const trendGeo=(P,D,S,E)=>{const [a,b]=P,o=[L(a,b,{eL:S.el,eR:S.er})];
-  if(S.st&&b){const r=b.x>=a.x;o.push(TX(b.x+(r?10:-10),b.y,stats(D,E,a,b),Object.assign(tag(E,S.c),{al:r?'left':'right',bl:'middle'})))}
-  if(D.txt)o.push(TX((a.x+b.x)/2,(a.y+b.y)/2-6,D.txt,{al:'center',bl:'bottom',c:S.tc||S.c,fs:S.fs||12}));return o};
-def('trend',{label:'Garis tren',n:2,def:{c:BLUE,w:2,d:0,el:false,er:false,st:false},props:[...LP,'txt','tc','fs'],geo:trendGeo,key:'t'});
-def('ray',{label:'Ray',n:2,def:{c:BLUE,w:2,d:0,el:false,er:true,st:false},props:LP,geo:trendGeo});
-def('info',{label:'Garis info',n:2,def:{c:BLUE,w:2,d:0,el:false,er:false,st:true},props:LP,geo:trendGeo});
-def('ext',{label:'Garis diperpanjang',n:2,def:{c:BLUE,w:2,d:0,el:true,er:true,st:false},props:LP,geo:trendGeo});
+// LP = gaya garis 2 titik (seperti TradingView): warna/tebal/gaya, perpanjang kiri/kanan, panah di ujung kiri (al) / kanan (ar),
+// titik tengah (mp), label harga di sumbu (pl), statistik (st) + rinciannya, posisi (stp) & selalu tampil (sta).
+// LT = teks pada garis: isi, warna, ukuran, tebal, miring, perataan horizontal (tah) & vertikal (tav).
+const LP=['c','w','d','el','er','al','ar','mp','pl','st','stP','stC','stB','stT','stA','stp','sta'];
+const LT=['txt','tc','fs','b','it','tah','tav'];
+const trendGeo=(P,D,S,E)=>{const [a,b]=P,o=[L(a,b,{eL:S.el,eR:S.er,at:S.al,ah:S.ar})];
+  if(S.mp&&b)o.push(EL((a.x+b.x)/2,(a.y+b.y)/2,3.5,3.5,{f:S.c,c:false,nohit:true}));
+  if(S.pl&&b)o.push({k:'ay',p:D.pts[0].p},{k:'ay',p:D.pts[1].p});
+  if(S.st&&b&&(S.sta!==false||E.sel===D.id||E.hov===D.id)){const s=stats(D,E,a,b,S);
+    if(s){const pos=S.stp||'r';
+      if(pos==='c'){const m=G.mid(a,b);o.push(TX(m.x,m.y+10,s,Object.assign(tag(E,S.c),{al:'center',bl:'top'})))}
+      else{const q=pos==='l'?a:b,z=pos==='l'?b:a,r=q.x>=z.x;o.push(TX(q.x+(r?10:-10),q.y,s,Object.assign(tag(E,S.c),{al:r?'left':'right',bl:'middle'})))}}}
+  if(D.txt)o.push(lineText(a,b,D,S));return o};
+def('trend',{label:'Garis tren',n:2,def:{c:BLUE,w:2,d:0,el:false,er:false,st:false},props:[...LP,...LT],geo:trendGeo,key:'t'});
+def('ray',{label:'Ray',n:2,def:{c:BLUE,w:2,d:0,el:false,er:true,st:false},props:[...LP,...LT],geo:trendGeo});
+def('info',{label:'Garis info',n:2,def:{c:BLUE,w:2,d:0,el:false,er:false,st:true},props:[...LP,...LT],geo:trendGeo});
+def('ext',{label:'Garis diperpanjang',n:2,def:{c:BLUE,w:2,d:0,el:true,er:true,st:false},props:[...LP,...LT],geo:trendGeo});
 def('angle',{label:'Sudut tren',n:2,def:{c:BLUE,w:2,d:0,er:false},props:['c','w','d','er'],geo:(P,D,S,E)=>{
   const [a,b]=P,an=Math.atan2(a.y-b.y,b.x-a.x),len=Math.max(50,Math.abs(b.x-a.x)),r=Math.min(64,Math.max(22,G.dist(a,b)*0.35));
   return [L(a,b,{eR:S.er}),L(a,{x:a.x+len,y:a.y},{d:2,w:1}),EL(a.x,a.y,r,r,{a0:Math.min(0,-an),a1:Math.max(0,-an),w:1,nohit:true}),
     TX(a.x+r+6,a.y+(an>0?-4:4),Math.round(an*180/Math.PI)+'°',{bl:an>0?'bottom':'top',c:S.c,fs:12,b:true})]}});
-def('hline',{label:'Garis horizontal',n:1,axis:false,def:{c:BLUE,w:2,d:0,pr:true},props:['c','w','d','pr','txt','tc','fs'],key:'h',geo:(P,D,S,E)=>{
+// teks garis horizontal/vertikal: tah = kiri / tengah / kanan, tav = di atas garis / tepat di garis / di bawah garis
+const HT=['txt','tc','fs','b','it','tah','tav'];
+const vAl=av=>av==='t'?'bottom':av==='b'?'top':'middle',vDy=(av,k)=>av==='t'?-k:av==='b'?k:0;
+def('hline',{label:'Garis horizontal',n:1,axis:false,def:{c:BLUE,w:2,d:0,pr:true,tah:'r',tav:'t'},props:['c','w','d','pr',...HT],key:'h',geo:(P,D,S,E)=>{
   const y=P[0].y,o=[L({x:0,y},{x:E.pw,y})];if(S.pr!==false)o.push({k:'ay',p:D.pts[0].p});
-  if(D.txt)o.push(TX(E.pw-10,y-4,D.txt,{al:'right',bl:'bottom',c:S.tc||S.c,fs:S.fs||12}));return o},
+  if(D.txt){const ah=S.tah||'r',av=S.tav||'t';
+    o.push(TX(ah==='l'?10:ah==='c'?E.pw/2:E.pw-10,y+vDy(av,4),D.txt,{al:ah==='l'?'left':ah==='c'?'center':'right',bl:vAl(av),c:S.tc||S.c,fs:S.fs||12,b:S.b,it:S.it}))}
+  return o},
   hdl:(P,D,S,E)=>[{x:CE.clamp(P[0].x,24,E.pw-24),y:P[0].y,k:0}]});
-def('hray',{label:'Ray horizontal',n:1,axis:false,def:{c:BLUE,w:2,d:0,pr:true},props:['c','w','d','pr','txt','tc','fs'],key:'j',geo:(P,D,S,E)=>{
+def('hray',{label:'Ray horizontal',n:1,axis:false,def:{c:BLUE,w:2,d:0,pr:true,tah:'l',tav:'t'},props:['c','w','d','pr',...HT],key:'j',geo:(P,D,S,E)=>{
   const a=P[0],o=[L(a,{x:a.x+1,y:a.y},{eR:true})];if(S.pr!==false)o.push({k:'ay',p:D.pts[0].p});
-  if(D.txt)o.push(TX(a.x+8,a.y-4,D.txt,{bl:'bottom',c:S.tc||S.c,fs:S.fs||12}));return o}});
-def('vline',{label:'Garis vertikal',n:1,axis:false,def:{c:BLUE,w:2,d:0,pr:true},props:['c','w','d','pr','txt','tc','fs'],key:'v',geo:(P,D,S,E)=>{
+  if(D.txt){const ah=S.tah||'l',av=S.tav||'t',x=ah==='l'?a.x+8:ah==='c'?(Math.max(a.x,0)+E.pw)/2:E.pw-10;
+    o.push(TX(x,a.y+vDy(av,4),D.txt,Object.assign(ah==='l'?{}:{al:ah==='c'?'center':'right'},{bl:vAl(av),c:S.tc||S.c,fs:S.fs||12,b:S.b,it:S.it})))}
+  return o}});
+def('vline',{label:'Garis vertikal',n:1,axis:false,def:{c:BLUE,w:2,d:0,pr:true,tah:'r',tav:'t'},props:['c','w','d','pr',...HT],key:'v',geo:(P,D,S,E)=>{
   const x=P[0].x,o=[L({x,y:0},{x,y:E.ph})];if(S.pr!==false)o.push({k:'ax',t:D.pts[0].t});
-  if(D.txt)o.push(TX(x+5,12,D.txt,{bl:'top',c:S.tc||S.c,fs:S.fs||12}));return o},
+  if(D.txt){const ah=S.tah||'r',av=S.tav||'t';      // vertikal: t = atas area chart, m = tengah, b = bawah
+    o.push(TX(ah==='l'?x-5:ah==='c'?x:x+5,av==='t'?12:av==='b'?E.ph-12:E.ph/2,D.txt,
+      Object.assign(ah==='r'?{}:{al:ah==='l'?'right':'center'},{bl:av==='t'?'top':av==='b'?'bottom':'middle',c:S.tc||S.c,fs:S.fs||12,b:S.b,it:S.it})))}
+  return o},
   hdl:(P,D,S,E)=>[{x:P[0].x,y:CE.clamp(P[0].y,24,E.ph-24),k:0}]});
 def('cross',{label:'Garis silang',n:1,axis:false,def:{c:BLUE,w:1,d:0,pr:true},props:['c','w','d','pr'],key:'c',geo:(P,D,S,E)=>{
   const a=P[0],o=[L({x:0,y:a.y},{x:E.pw,y:a.y}),L({x:a.x,y:0},{x:a.x,y:E.ph})];if(S.pr!==false)o.push({k:'ay',p:D.pts[0].p},{k:'ax',t:D.pts[0].t});return o}});
 
 // ===================================================================================================================== CHANNEL
-def('chan',{label:'Channel paralel',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.12,mid:true,el:false,er:false},props:['c','w','d','f','fo','mid','el','er'],geo:(P,D,S,E)=>{
+def('chan',{label:'Channel paralel',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.12,mid:true,el:false,er:false},props:['c','w','d','f','fo','fon','mid','mc','mw','md','el','er'],geo:(P,D,S,E)=>{
   const [a,b,c]=P;if(!c)return [L(a,b)];const dy=offY(a,b,c),a2={x:a.x,y:a.y+dy},b2={x:b.x,y:b.y+dy};
   const o=[PL([a,b,b2,a2],{close:true,f:fill(S),c:false,nohit:true}),L(a,b,{eL:S.el,eR:S.er}),L(a2,b2,{eL:S.el,eR:S.er})];
-  if(S.mid)o.push(L(G.mid(a,a2),G.mid(b,b2),{d:1,w:1,eL:S.el,eR:S.er}));return o},
+  if(S.mid)o.push(L(G.mid(a,a2),G.mid(b,b2),{d:S.md!=null?S.md:1,w:S.mw||1,eL:S.el,eR:S.er,c:S.mc||undefined}));return o},   // garis tengah: warna/tebal/gaya sendiri
   hdl:P=>{const [a,b,c]=P;if(!c)return [{...a,k:0},{...b,k:1}];const dy=offY(a,b,c);return [{x:a.x,y:a.y,k:0},{x:b.x,y:b.y,k:1},{x:(a.x+b.x)/2,y:(a.y+b.y)/2+dy,k:2}]}});
 const regr=(D,S,E)=>{
   const [i0,i1]=rng(E,D.pts[0].t,D.pts[1].t);if(i1-i0<2)return null;
@@ -74,18 +106,18 @@ const regr=(D,S,E)=>{
   const vy=n*syy-sy*sy;
   return {i0,i1,p0:m*i0+c0,p1:m*i1+c0,sd:Math.sqrt(se/n),r:vy>0?(n*sxy-sx*sy)/Math.sqrt(den*vy):0};
 };
-def('regr',{label:'Tren regresi',n:2,axis:false,def:{c:BLUE,w:2,d:0,dev:2,f:BLUE,fo:0.08,er:false,src:'c'},props:['c','w','d','dev','src','f','fo','er'],geo:(P,D,S,E)=>{
+def('regr',{label:'Tren regresi',n:2,axis:false,def:{c:BLUE,w:2,d:0,dev:2,f:BLUE,fo:0.08,er:false,src:'c'},props:['c','w','d','dev','src','f','fo','fon','er'],geo:(P,D,S,E)=>{
   const R=regr(D,S,E);if(!R)return [L(P[0],P[1],{d:1})];
   const x0=E.x(R.i0),x1=E.x(R.i1),k=S.dev||2,u0=E.y(R.p0+k*R.sd),u1=E.y(R.p1+k*R.sd),d0=E.y(R.p0-k*R.sd),d1=E.y(R.p1-k*R.sd);
   return [PL([{x:x0,y:u0},{x:x1,y:u1},{x:x1,y:d1},{x:x0,y:d0}],{close:true,f:fill(S),c:false,nohit:true}),
     L({x:x0,y:E.y(R.p0)},{x:x1,y:E.y(R.p1)},{d:1,eR:S.er}),L({x:x0,y:u0},{x:x1,y:u1},{eR:S.er}),L({x:x0,y:d0},{x:x1,y:d1},{eR:S.er}),
     TX(x1+6,E.y(R.p1),'r '+R.r.toFixed(2)+' · σ '+E.fp(R.sd),{bl:'middle',c:S.c,fs:10,mono:true,nohit:true})]},
   hdl:(P,D,S,E)=>{const R=regr(D,S,E);return R?[{x:E.x(R.i0),y:E.y(R.p0),k:0},{x:E.x(R.i1),y:E.y(R.p1),k:1}]:P.map((p,k)=>({x:p.x,y:p.y,k}))}});
-def('flat',{label:'Flat top/bottom',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.12,er:false},props:['c','w','d','f','fo','er'],geo:(P,D,S,E)=>{
+def('flat',{label:'Flat top/bottom',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.12,er:false},props:['c','w','d','f','fo','fon','er'],geo:(P,D,S,E)=>{
   const [a,b,c]=P,y=c?c.y:b.y,a2={x:a.x,y},b2={x:b.x,y};
   return [PL([a,b,b2,a2],{close:true,f:fill(S),c:false,nohit:true}),L(a,b,{eR:S.er}),L(a2,b2,{eR:S.er})]},
   hdl:P=>[{...P[0],k:0},{...P[1],k:1},{x:P[1].x,y:P[2]?P[2].y:P[1].y,k:2}]});
-def('disjoint',{label:'Channel terpisah',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.12,er:false},props:['c','w','d','f','fo','er'],geo:(P,D,S,E)=>{
+def('disjoint',{label:'Channel terpisah',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.12,er:false},props:['c','w','d','f','fo','fon','er'],geo:(P,D,S,E)=>{
   const [a,b,c]=P,cy=c?c.y:b.y,a2={x:a.x,y:cy},b2={x:b.x,y:cy-(b.y-a.y)};
   return [PL([a,b,b2,a2],{close:true,f:fill(S),c:false,nohit:true}),L(a,b,{eR:S.er}),L(a2,b2,{eR:S.er})]},
   hdl:P=>[{...P[0],k:0},{...P[1],k:1},{x:P[0].x,y:P[2]?P[2].y:P[1].y,k:2}]});
@@ -100,102 +132,107 @@ const fork=kind=>(P,D,S,E)=>{
   if(Math.hypot(v.x,v.y)<1)return out;
   if(kind!=='pitch')out.push(L(a,o0,{w:1,d:1}));
   const L1=on(S).find(l=>l.v===1);
-  if(S.f&&L1){const far=p=>G.add(p,v,40);out.push(PL([b,far(b),far(c),c],{close:true,f:fill(S),c:false,nohit:true}))}
+  if(fill(S)&&L1){const far=p=>G.add(p,v,40);out.push(PL([b,far(b),far(c),c],{close:true,f:fill(S),c:false,nohit:true}))}
   out.push(L(o0,m,{eR:true}));
-  for(const l of on(S))for(const q of [b,c]){const p=G.add(m,G.sub(q,m),l.v);out.push(L(p,G.add(p,v),{eR:true,c:l.c,w:1}))}
+  for(const l of on(S))for(const q of [b,c]){const p=G.add(m,G.sub(q,m),l.v);out.push(L(p,G.add(p,v),{eR:true,c:lvc(S,l),w:1}))}
   return out;
 };
 const forkDef={c:BLUE,w:2,d:0,f:BLUE,fo:0.06,lv:forkLv};
-def('pitch',{label:'Pitchfork (Andrews)',n:3,def:forkDef,props:['c','w','d','f','fo','lv'],geo:fork('pitch')});
-def('schiff',{label:'Schiff pitchfork',n:3,def:forkDef,props:['c','w','d','f','fo','lv'],geo:fork('schiff')});
-def('mschiff',{label:'Modified Schiff pitchfork',n:3,def:forkDef,props:['c','w','d','f','fo','lv'],geo:fork('mschiff')});
+const FKP=['c','w','d','f','fo','fon','lv','one','oc'];
+def('pitch',{label:'Pitchfork (Andrews)',n:3,def:forkDef,props:FKP,geo:fork('pitch')});
+def('schiff',{label:'Schiff pitchfork',n:3,def:forkDef,props:FKP,geo:fork('schiff')});
+def('mschiff',{label:'Modified Schiff pitchfork',n:3,def:forkDef,props:FKP,geo:fork('mschiff')});
 
 // ===================================================================================================================== FIBONACCI
 const FIB_RET=lv([0,0.236,0.382,0.5,0.618,0.786,1,1.618,2.618,3.618,4.236],[3.618,4.236]);
 const fibLevels=(P,D,S,E,priceAt,x0,x1)=>{
   const o=[],ls=on(S).slice().sort((p,q)=>p.v-q.v),xl=S.el?0:x0,xr=S.er?E.pw:x1;
-  if(S.fill)for(let i=0;i+1<ls.length;i++){const y0=E.y(priceAt(ls[i].v)),y1=E.y(priceAt(ls[i+1].v));o.push(PL(box(xl,y0,xr,y1),{close:true,f:CE.rgba(ls[i+1].c,S.fo!=null?S.fo:0.07),c:false,nohit:true}))}
-  for(const l of ls){const p=priceAt(l.v),y=E.y(p);o.push(L({x:x0,y},{x:x1,y},{c:l.c,eL:S.el,eR:S.er}));
-    if(S.lbl||S.pr){const s=(S.lbl?fl(l.v):'')+(S.pr?(S.lbl?' (':'')+E.fp(p)+(S.lbl?')':''):'');
-      o.push(TX(S.lp==='r'?Math.min(x1,E.pw)+4:Math.max(x0,0)-4,y,s,{al:S.lp==='r'?'left':'right',bl:'middle',c:l.c,fs:11,mono:true,nohit:true}))}}
+  if(S.fill)for(let i=0;i+1<ls.length;i++){const y0=E.y(priceAt(ls[i].v)),y1=E.y(priceAt(ls[i+1].v));o.push(PL(box(xl,y0,xr,y1),{close:true,f:CE.rgba(lvc(S,ls[i+1]),S.fo!=null?S.fo:0.07),c:false,nohit:true}))}
+  for(const l of ls){const p=priceAt(l.v),y=E.y(p),lc=lvc(S,l);o.push(L({x:x0,y},{x:x1,y},{c:lc,eL:S.el,eR:S.er}));
+    if(S.lbl||S.pr){const s=(S.lbl?lvTxt(l.v,S):'')+(S.pr?(S.lbl?' (':'')+E.fp(p)+(S.lbl?')':''):'');
+      // posisi label: lp = kiri / tengah / kanan, lpv = di atas / tepat di / di bawah garis level; lfs = ukuran huruf
+      const hp=S.lp||'l',vp=S.lpv||'m',xa=Math.max(x0,0),xb=Math.min(x1,E.pw);
+      o.push(TX(hp==='r'?xb+4:hp==='c'?(xa+xb)/2:xa-4,y+(vp==='t'?-2:vp==='b'?2:0),s,{al:hp==='r'?'left':hp==='c'?'center':'right',bl:vp==='t'?'bottom':vp==='b'?'top':'middle',c:lc,fs:S.lfs||11,mono:true,nohit:true}))}}
   return o;
 };
-const FP=['lv','w','d','el','er','lbl','pr','lp','fill','fo','tl','rev'];
-def('fibret',{label:'Fib retracement',n:2,key:'f',def:{c:GRAY,w:1,d:0,lv:FIB_RET,el:false,er:false,lbl:true,pr:true,lp:'l',fill:true,fo:0.07,tl:true,rev:false},props:FP,geo:(P,D,S,E)=>{
+// FP = Fibonacci seperti TradingView: level (grid), satu warna, garis level, perpanjang, label (level/harga, angka/persen, posisi,
+// ukuran), latar, garis tren (warna/tebal/gaya), balik arah
+const FP=['lv','one','oc','w','d','el','er','rev','lbl','pr','pct','lp','lpv','lfs','fill','fo','tl','tlc','tlw','tld'];
+def('fibret',{label:'Fib retracement',n:2,key:'f',def:{c:GRAY,w:1,d:0,lv:FIB_RET,el:false,er:false,lbl:true,pr:true,lp:'l',fill:true,fo:0.07,tl:true,rev:false,lfs:11},props:FP,geo:(P,D,S,E)=>{
   const [a,b]=P,[A,B]=D.pts,pa=v=>S.rev?A.p+(B.p-A.p)*v:B.p+(A.p-B.p)*v;
-  const o=fibLevels(P,D,S,E,pa,Math.min(a.x,b.x),Math.max(a.x,b.x));if(S.tl)o.push(L(a,b,{d:1,w:1,c:GRAY}));return o}});
-def('fibext',{label:'Fib extension (tren)',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0,0.236,0.382,0.5,0.618,0.786,1,1.272,1.618,2.618,3.618,4.236],[1.272,3.618,4.236]),el:false,er:false,lbl:true,pr:true,lp:'l',fill:true,fo:0.07,tl:true,rev:false},props:FP,geo:(P,D,S,E)=>{
+  const o=fibLevels(P,D,S,E,pa,Math.min(a.x,b.x),Math.max(a.x,b.x));if(S.tl)o.push(L(a,b,tlo(S)));return o}});
+def('fibext',{label:'Fib extension (tren)',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0,0.236,0.382,0.5,0.618,0.786,1,1.272,1.618,2.618,3.618,4.236],[1.272,3.618,4.236]),el:false,er:false,lbl:true,pr:true,lp:'l',fill:true,fo:0.07,tl:true,rev:false,lfs:11},props:FP,geo:(P,D,S,E)=>{
   const [a,b,c]=P;if(!c)return [L(a,b,{d:1,w:1,c:GRAY})];const [A,B,C]=D.pts,pa=v=>C.p+(B.p-A.p)*v*(S.rev?-1:1);
   const x0=c.x,x1=c.x+Math.max(60,Math.abs(b.x-a.x));const o=fibLevels(P,D,S,E,pa,x0,x1);
-  if(S.tl)o.push(PL([a,b,c],{d:1,w:1,c:GRAY}));return o}});
-def('fibchan',{label:'Fib channel',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0,0.236,0.382,0.5,0.618,0.786,1,1.618,2.618],[]),el:false,er:true,lbl:true,fill:true,fo:0.06},props:['lv','w','d','el','er','lbl','fill','fo'],geo:(P,D,S,E)=>{
+  if(S.tl)o.push(PL([a,b,c],tlo(S)));return o}});
+def('fibchan',{label:'Fib channel',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0,0.236,0.382,0.5,0.618,0.786,1,1.618,2.618],[]),el:false,er:true,lbl:true,fill:true,fo:0.06,lfs:10},props:['lv','one','oc','w','d','el','er','lbl','pct','lfs','fill','fo'],geo:(P,D,S,E)=>{
   const [a,b,c]=P;if(!c)return [L(a,b)];const dy=offY(a,b,c),ls=on(S).slice().sort((p,q)=>p.v-q.v),o=[];
-  if(S.fill)for(let i=0;i+1<ls.length;i++){const k0=ls[i].v*dy,k1=ls[i+1].v*dy;o.push(PL([{x:a.x,y:a.y+k0},{x:b.x,y:b.y+k0},{x:b.x,y:b.y+k1},{x:a.x,y:a.y+k1}],{close:true,f:CE.rgba(ls[i+1].c,S.fo),c:false,nohit:true}))}
-  for(const l of ls){const p0={x:a.x,y:a.y+dy*l.v},p1={x:b.x,y:b.y+dy*l.v};o.push(L(p0,p1,{c:l.c,eL:S.el,eR:S.er}));if(S.lbl)o.push(TX(p0.x-4,p0.y,fl(l.v),{al:'right',bl:'middle',c:l.c,fs:10,mono:true,nohit:true}))}
+  if(S.fill)for(let i=0;i+1<ls.length;i++){const k0=ls[i].v*dy,k1=ls[i+1].v*dy;o.push(PL([{x:a.x,y:a.y+k0},{x:b.x,y:b.y+k0},{x:b.x,y:b.y+k1},{x:a.x,y:a.y+k1}],{close:true,f:CE.rgba(lvc(S,ls[i+1]),S.fo),c:false,nohit:true}))}
+  for(const l of ls){const p0={x:a.x,y:a.y+dy*l.v},p1={x:b.x,y:b.y+dy*l.v},lc=lvc(S,l);o.push(L(p0,p1,{c:lc,eL:S.el,eR:S.er}));if(S.lbl)o.push(TX(p0.x-4,p0.y,lvTxt(l.v,S),{al:'right',bl:'middle',c:lc,fs:S.lfs||10,mono:true,nohit:true}))}
   return o},hdl:P=>{const [a,b,c]=P;if(!c)return [{...a,k:0},{...b,k:1}];const dy=offY(a,b,c);return [{...a,k:0},{...b,k:1},{x:(a.x+b.x)/2,y:(a.y+b.y)/2+dy,k:2}]}});
-def('fibtz',{label:'Fib time zone',n:2,def:{c:GRAY,w:1,d:0,lv:lv([0,1,2,3,5,8,13,21,34,55,89,144,233]),lbl:true},props:['lv','w','d','lbl'],geo:(P,D,S,E)=>{
+def('fibtz',{label:'Fib time zone',n:2,def:{c:GRAY,w:1,d:0,lv:lv([0,1,2,3,5,8,13,21,34,55,89,144,233]),lbl:true,lfs:10},props:['lv','one','oc','w','d','lbl','lfs'],geo:(P,D,S,E)=>{
   const i0=E.it(D.pts[0].t),u=E.it(D.pts[1].t)-i0,o=[L(P[0],P[1],{d:1,w:1,c:GRAY})];
   if(Math.abs(u)<0.5)return o;
-  for(const l of on(S)){const x=E.x(i0+u*l.v);if(x<-4||x>E.pw+4)continue;o.push(L({x,y:0},{x,y:E.ph},{c:l.c}));if(S.lbl)o.push(TX(x+3,E.ph-4,fl(l.v),{bl:'bottom',c:l.c,fs:10,mono:true,nohit:true}))}
+  for(const l of on(S)){const x=E.x(i0+u*l.v);if(x<-4||x>E.pw+4)continue;const lc=lvc(S,l);o.push(L({x,y:0},{x,y:E.ph},{c:lc}));if(S.lbl)o.push(TX(x+3,E.ph-4,fl(l.v),{bl:'bottom',c:lc,fs:S.lfs||10,mono:true,nohit:true}))}
   return o}});
-def('fibfan',{label:'Fib speed resistance fan',n:2,def:{c:GRAY,w:1,d:0,lv:lv([0,0.25,0.382,0.5,0.618,0.75,1]),lbl:true,grid:true},props:['lv','w','d','lbl'],geo:(P,D,S,E)=>{
+def('fibfan',{label:'Fib speed resistance fan',n:2,def:{c:GRAY,w:1,d:0,lv:lv([0,0.25,0.382,0.5,0.618,0.75,1]),lbl:true,grid:true,lfs:10},props:['lv','one','oc','w','d','lbl','pct','lfs'],geo:(P,D,S,E)=>{
   const [a,b]=P,dx=b.x-a.x,dy=b.y-a.y,o=[PL(box(a.x,a.y,b.x,b.y),{close:true,c:CE.rgba(GRAY,0.5),w:1,nohit:true})];
   for(const l of on(S)){
-    const t1={x:b.x,y:a.y+dy*l.v};if(G.dist(a,t1)>1)o.push(L(a,t1,{eR:true,c:l.c}));if(S.lbl)o.push(TX(b.x+4,t1.y,fl(l.v),{bl:'middle',c:l.c,fs:10,mono:true,nohit:true}));
-    if(l.v>0&&l.v<1){const t2={x:a.x+dx*l.v,y:b.y};o.push(L(a,t2,{eR:true,c:l.c,d:1}))}
+    const t1={x:b.x,y:a.y+dy*l.v},lc=lvc(S,l);if(G.dist(a,t1)>1)o.push(L(a,t1,{eR:true,c:lc}));if(S.lbl)o.push(TX(b.x+4,t1.y,lvTxt(l.v,S),{bl:'middle',c:lc,fs:S.lfs||10,mono:true,nohit:true}));
+    if(l.v>0&&l.v<1){const t2={x:a.x+dx*l.v,y:b.y};o.push(L(a,t2,{eR:true,c:lc,d:1}))}
   }return o}});
-def('fibtime',{label:'Fib time (tren)',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0,0.382,0.5,0.618,1,1.382,1.618,2,2.382,2.618,3,3.618,4.236],[1.382,2.382,3]),lbl:true},props:['lv','w','d','lbl'],geo:(P,D,S,E)=>{
+def('fibtime',{label:'Fib time (tren)',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0,0.382,0.5,0.618,1,1.382,1.618,2,2.382,2.618,3,3.618,4.236],[1.382,2.382,3]),lbl:true,lfs:10},props:['lv','one','oc','w','d','lbl','pct','lfs'],geo:(P,D,S,E)=>{
   const [a,b,c]=P,o=[PL(P,{d:1,w:1,c:GRAY})];if(!c)return o;
   const u=E.it(D.pts[1].t)-E.it(D.pts[0].t),ic=E.it(D.pts[2].t);if(Math.abs(u)<0.5)return o;
-  for(const l of on(S)){const x=E.x(ic+u*l.v);if(x<-4||x>E.pw+4)continue;o.push(L({x,y:0},{x,y:E.ph},{c:l.c}));if(S.lbl)o.push(TX(x+3,E.ph-4,fl(l.v),{bl:'bottom',c:l.c,fs:10,mono:true,nohit:true}))}
+  for(const l of on(S)){const x=E.x(ic+u*l.v);if(x<-4||x>E.pw+4)continue;const lc=lvc(S,l);o.push(L({x,y:0},{x,y:E.ph},{c:lc}));if(S.lbl)o.push(TX(x+3,E.ph-4,lvTxt(l.v,S),{bl:'bottom',c:lc,fs:S.lfs||10,mono:true,nohit:true}))}
   return o}});
-def('fibcirc',{label:'Fib circles',n:2,def:{c:GRAY,w:1,d:0,lv:lv([0.236,0.382,0.5,0.618,0.786,1,1.618,2.618],[]),lbl:true},props:['lv','w','d','lbl'],geo:(P,D,S,E)=>{
+def('fibcirc',{label:'Fib circles',n:2,def:{c:GRAY,w:1,d:0,lv:lv([0.236,0.382,0.5,0.618,0.786,1,1.618,2.618],[]),lbl:true,lfs:10},props:['lv','one','oc','w','d','lbl','pct','lfs'],geo:(P,D,S,E)=>{
   const [a,b]=P,r=G.dist(a,b),o=[L(a,b,{d:1,w:1,c:GRAY})];
-  for(const l of on(S)){const rr=r*l.v;o.push(EL(a.x,a.y,rr,rr,{c:l.c}));if(S.lbl)o.push(TX(a.x+rr+3,a.y,fl(l.v),{bl:'middle',c:l.c,fs:10,mono:true,nohit:true}))}
+  for(const l of on(S)){const rr=r*l.v,lc=lvc(S,l);o.push(EL(a.x,a.y,rr,rr,{c:lc}));if(S.lbl)o.push(TX(a.x+rr+3,a.y,lvTxt(l.v,S),{bl:'middle',c:lc,fs:S.lfs||10,mono:true,nohit:true}))}
   return o}});
 def('fibspiral',{label:'Fib spiral',n:2,def:{c:BLUE,w:1,d:0},props:['c','w','d'],geo:(P,D,S,E)=>{
   const [a,b]=P,r0=G.dist(a,b);if(r0<2)return [L(a,b)];
   const th0=Math.atan2(b.y-a.y,b.x-a.x),phi=1.6180339887,N=24,pts=[],lim=3*Math.hypot(E.pw,E.ph);
   for(let k=-10*N;k<=10*N;k++){const th=k*(Math.PI/2)/N,r=r0*Math.pow(phi,th/(Math.PI/2));if(r<0.3)continue;if(r>lim)break;pts.push({x:a.x+r*Math.cos(th0-th),y:a.y+r*Math.sin(th0-th)})}
   return [L(a,b,{d:1,w:1}),PL(pts,{})]}});
-def('fibarc',{label:'Fib speed resistance arcs',n:2,def:{c:GRAY,w:1,d:0,lv:lv([0.236,0.382,0.5,0.618,0.786,1]),lbl:true},props:['lv','w','d','lbl'],geo:(P,D,S,E)=>{
+def('fibarc',{label:'Fib speed resistance arcs',n:2,def:{c:GRAY,w:1,d:0,lv:lv([0.236,0.382,0.5,0.618,0.786,1]),lbl:true,lfs:10},props:['lv','one','oc','w','d','lbl','pct','lfs'],geo:(P,D,S,E)=>{
   const [a,b]=P,r=G.dist(a,b),up=a.y<b.y,o=[L(a,b,{d:1,w:1,c:GRAY})];
-  for(const l of on(S)){const rr=r*l.v;o.push(EL(b.x,b.y,rr,rr,{a0:up?Math.PI:0,a1:up?Math.PI*2:Math.PI,c:l.c}));
-    if(S.lbl)o.push(TX(b.x,b.y+(up?-rr-2:rr+2),fl(l.v),{al:'center',bl:up?'bottom':'top',c:l.c,fs:10,mono:true,nohit:true}))}
+  for(const l of on(S)){const rr=r*l.v,lc=lvc(S,l);o.push(EL(b.x,b.y,rr,rr,{a0:up?Math.PI:0,a1:up?Math.PI*2:Math.PI,c:lc}));
+    if(S.lbl)o.push(TX(b.x,b.y+(up?-rr-2:rr+2),lvTxt(l.v,S),{al:'center',bl:up?'bottom':'top',c:lc,fs:S.lfs||10,mono:true,nohit:true}))}
   return o}});
-def('fibwedge',{label:'Fib wedge',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0.236,0.382,0.5,0.618,0.786,1])},props:['lv','w','d'],geo:(P,D,S,E)=>{
+def('fibwedge',{label:'Fib wedge',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0.236,0.382,0.5,0.618,0.786,1])},props:['lv','one','oc','w','d'],geo:(P,D,S,E)=>{
   const [a,b,c]=P;if(!c)return [L(a,b)];const r=G.dist(a,b);let a0=Math.atan2(b.y-a.y,b.x-a.x),a1=Math.atan2(c.y-a.y,c.x-a.x);
   let d=a1-a0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
   const o=[L(a,b,{eR:false}),L(a,c)];
-  for(const l of on(S)){const rr=r*l.v;o.push(EL(a.x,a.y,rr,rr,{a0:d>=0?a0:a0+d,a1:d>=0?a0+d:a0,c:l.c}))}
+  for(const l of on(S)){const rr=r*l.v;o.push(EL(a.x,a.y,rr,rr,{a0:d>=0?a0:a0+d,a1:d>=0?a0+d:a0,c:lvc(S,l)}))}
   return o}});
-def('pitchfan',{label:'Pitchfan',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0,0.25,0.382,0.5,0.618,0.75,1])},props:['lv','w','d'],geo:(P,D,S,E)=>{
+def('pitchfan',{label:'Pitchfan',n:3,def:{c:GRAY,w:1,d:0,lv:lv([0,0.25,0.382,0.5,0.618,0.75,1])},props:['lv','one','oc','w','d'],geo:(P,D,S,E)=>{
   const [a,b,c]=P;if(!c)return [L(a,b)];const o=[L(b,c,{d:1,w:1,c:GRAY})];
-  for(const l of on(S)){const q=G.lerp(b,c,l.v);if(G.dist(a,q)>1)o.push(L(a,q,{eR:true,c:l.c}))}return o}});
+  for(const l of on(S)){const q=G.lerp(b,c,l.v);if(G.dist(a,q)>1)o.push(L(a,q,{eR:true,c:lvc(S,l)}))}return o}});
 // GANN
 const GL=lv([0,0.25,0.382,0.5,0.618,0.75,1]);
-def('gannbox',{label:'Gann box',n:2,box:true,def:{c:GRAY,w:1,d:0,lv:GL,lbl:true,fill:true,fo:0.06,dg:true},props:['lv','w','d','lbl','fill','fo'],geo:(P,D,S,E)=>{
+def('gannbox',{label:'Gann box',n:2,box:true,def:{c:GRAY,w:1,d:0,lv:GL,lbl:true,fill:true,fo:0.06,dg:true,lfs:10},props:['lv','one','oc','w','d','lbl','pct','lfs','fill','fo'],geo:(P,D,S,E)=>{
   const [a,b]=P,ls=on(S).slice().sort((p,q)=>p.v-q.v),o=[];
-  if(S.fill)for(let i=0;i+1<ls.length;i++){const y0=a.y+(b.y-a.y)*ls[i].v,y1=a.y+(b.y-a.y)*ls[i+1].v;o.push(PL(box(a.x,y0,b.x,y1),{close:true,f:CE.rgba(ls[i+1].c,S.fo),c:false,nohit:true}))}
-  for(const l of ls){const x=a.x+(b.x-a.x)*l.v,y=a.y+(b.y-a.y)*l.v;o.push(L({x,y:a.y},{x,y:b.y},{c:l.c}),L({x:a.x,y},{x:b.x,y},{c:l.c}));
-    if(S.lbl){o.push(TX(x,Math.min(a.y,b.y)-3,fl(l.v),{al:'center',bl:'bottom',c:l.c,fs:10,mono:true,nohit:true}),TX(Math.min(a.x,b.x)-3,y,fl(l.v),{al:'right',bl:'middle',c:l.c,fs:10,mono:true,nohit:true}))}}
+  if(S.fill)for(let i=0;i+1<ls.length;i++){const y0=a.y+(b.y-a.y)*ls[i].v,y1=a.y+(b.y-a.y)*ls[i+1].v;o.push(PL(box(a.x,y0,b.x,y1),{close:true,f:CE.rgba(lvc(S,ls[i+1]),S.fo),c:false,nohit:true}))}
+  for(const l of ls){const x=a.x+(b.x-a.x)*l.v,y=a.y+(b.y-a.y)*l.v,lc=lvc(S,l),fz=S.lfs||10;o.push(L({x,y:a.y},{x,y:b.y},{c:lc}),L({x:a.x,y},{x:b.x,y},{c:lc}));
+    if(S.lbl){o.push(TX(x,Math.min(a.y,b.y)-3,lvTxt(l.v,S),{al:'center',bl:'bottom',c:lc,fs:fz,mono:true,nohit:true}),TX(Math.min(a.x,b.x)-3,y,lvTxt(l.v,S),{al:'right',bl:'middle',c:lc,fs:fz,mono:true,nohit:true}))}}
   o.push(L(a,b,{d:1,w:1,c:GRAY}),L({x:a.x,y:b.y},{x:b.x,y:a.y},{d:1,w:1,c:GRAY}));return o}});
-def('gannsq',{label:'Gann square',n:2,box:true,def:{c:GRAY,w:1,d:0,lv:lv([0,0.25,0.5,0.75,1]),arcs:true},props:['lv','w','d'],geo:(P,D,S,E)=>{
+def('gannsq',{label:'Gann square',n:2,box:true,def:{c:GRAY,w:1,d:0,lv:lv([0,0.25,0.5,0.75,1]),arcs:true},props:['lv','one','oc','w','d'],geo:(P,D,S,E)=>{
   const [a,b]=P,dx=b.x-a.x,dy=b.y-a.y,o=[PL(box(a.x,a.y,b.x,b.y),{close:true,w:1})];
-  for(const l of on(S)){o.push(L({x:a.x+dx*l.v,y:a.y},{x:a.x+dx*l.v,y:b.y},{c:l.c,w:1}),L({x:a.x,y:a.y+dy*l.v},{x:b.x,y:a.y+dy*l.v},{c:l.c,w:1}));
-    if(l.v>0){o.push(L(a,{x:b.x,y:a.y+dy*l.v},{c:l.c,d:1,w:1}),L(a,{x:a.x+dx*l.v,y:b.y},{c:l.c,d:1,w:1}));
+  for(const l of on(S)){const lc=lvc(S,l);o.push(L({x:a.x+dx*l.v,y:a.y},{x:a.x+dx*l.v,y:b.y},{c:lc,w:1}),L({x:a.x,y:a.y+dy*l.v},{x:b.x,y:a.y+dy*l.v},{c:lc,w:1}));
+    if(l.v>0){o.push(L(a,{x:b.x,y:a.y+dy*l.v},{c:lc,d:1,w:1}),L(a,{x:a.x+dx*l.v,y:b.y},{c:lc,d:1,w:1}));
       const sx=Math.sign(dx)||1,sy=Math.sign(dy)||1;const ang0=sy>0?(sx>0?0:Math.PI/2):(sx>0?-Math.PI/2:Math.PI);
-      o.push(EL(a.x,a.y,Math.abs(dx)*l.v,Math.abs(dy)*l.v,{a0:ang0,a1:ang0+Math.PI/2,c:CE.rgba(l.c,0.8),w:1,nohit:true}))}}
+      o.push(EL(a.x,a.y,Math.abs(dx)*l.v,Math.abs(dy)*l.v,{a0:ang0,a1:ang0+Math.PI/2,c:CE.rgba(lc,0.8),w:1,nohit:true}))}}
   o.push(L(a,b,{w:1}),L({x:a.x,y:b.y},{x:b.x,y:a.y},{w:1}));return o}});
-def('gannfan',{label:'Gann fan',n:2,def:{c:GRAY,w:1,d:0,lbl:true},props:['c','w','d','lbl'],geo:(P,D,S,E)=>{
+def('gannfan',{label:'Gann fan',n:2,def:{c:GRAY,w:1,d:0,lbl:true,lfs:10},props:['c','w','d','one','oc','lbl','lfs'],geo:(P,D,S,E)=>{
   const [a,b]=P,dx=b.x-a.x,dy=b.y-a.y;if(Math.abs(dx)<1&&Math.abs(dy)<1)return [];
   const R=[[1,8],[1,4],[1,3],[1,2],[1,1],[2,1],[3,1],[4,1],[8,1]],o=[];
-  R.forEach(([p,t],i)=>{const e={x:a.x+dx*t,y:a.y+dy*p},col=PAL[(i+1)%PAL.length];o.push(L(a,e,{eR:true,c:col}));
-    if(S.lbl){const k=Math.min(1,180/Math.max(1,G.dist(a,e)));o.push(TX(a.x+(e.x-a.x)*k+4,a.y+(e.y-a.y)*k,p+'×'+t,{bl:'middle',c:col,fs:10,mono:true,nohit:true}))}});
+  R.forEach(([p,t],i)=>{const e={x:a.x+dx*t,y:a.y+dy*p},col=S.one?(S.oc||S.c||GRAY):PAL[(i+1)%PAL.length];o.push(L(a,e,{eR:true,c:col}));
+    if(S.lbl){const k=Math.min(1,180/Math.max(1,G.dist(a,e)));o.push(TX(a.x+(e.x-a.x)*k+4,a.y+(e.y-a.y)*k,p+'×'+t,{bl:'middle',c:col,fs:S.lfs||10,mono:true,nohit:true}))}});
   return o}});
 
 // ===================================================================================================================== POLA
-const patDef={c:BLUE,w:2,d:0,f:BLUE,fo:0.12,tc:'#ffffff'};
+const patDef={c:BLUE,w:2,d:0,f:BLUE,fo:0.12,tc:'#ffffff',lfs:11};
 const ratio=(D,i,j,k)=>{const a=D.pts[i],b=D.pts[j],c=D.pts[k];if(!a||!b||!c)return null;const d0=Math.abs(b.p-a.p);return d0?Math.abs(c.p-b.p)/d0:null};
 const pattern=(labels,tris,ratios)=>(P,D,S,E)=>{
   const o=[];
@@ -203,35 +240,35 @@ const pattern=(labels,tris,ratios)=>(P,D,S,E)=>{
   o.push(PL(P,{}));
   for(const [i,k,num] of ratios||[]){if(!P[k])continue;const r=num(D);if(r==null)continue;const m=G.mid(P[i],P[k]);
     o.push(L(P[i],P[k],{d:1,w:1}),TX(m.x,m.y,r.toFixed(3),Object.assign(tag(E,S.c),{al:'center',bl:'middle',nohit:true})))}
-  labels.forEach((s,i)=>{if(s&&P[i])o.push(ptLabel(P,i,s,S.tc,E,{bg:CE.rgba(S.c,0.9),pad:4,fs:11}))});
+  labels.forEach((s,i)=>{if(s&&P[i])o.push(ptLabel(P,i,s,S.tc,E,{bg:CE.rgba(S.c,0.9),pad:4,fs:S.lfs||11}))});
   return o;
 };
-def('xabcd',{label:'Pola XABCD',n:5,def:patDef,props:['c','w','f','fo','tc'],geo:pattern(['X','A','B','C','D'],[[0,1,2],[2,3,4]],
+def('xabcd',{label:'Pola XABCD',n:5,def:patDef,props:['c','w','d','f','fo','fon','tc','lfs'],geo:pattern(['X','A','B','C','D'],[[0,1,2],[2,3,4]],
   [[0,2,D=>ratio(D,0,1,2)],[1,3,D=>ratio(D,1,2,3)],[2,4,D=>ratio(D,2,3,4)],[0,4,D=>{const a=D.pts[0],b=D.pts[1],d=D.pts[4];return d&&Math.abs(b.p-a.p)?Math.abs(d.p-b.p)/Math.abs(b.p-a.p):null}]])});
-def('cypher',{label:'Pola Cypher',n:5,def:patDef,props:['c','w','f','fo','tc'],geo:pattern(['X','A','B','C','D'],[[0,1,2],[2,3,4]],
+def('cypher',{label:'Pola Cypher',n:5,def:patDef,props:['c','w','d','f','fo','fon','tc','lfs'],geo:pattern(['X','A','B','C','D'],[[0,1,2],[2,3,4]],
   [[0,2,D=>ratio(D,0,1,2)],[0,3,D=>{const x=D.pts[0],a=D.pts[1],c=D.pts[3];return c&&Math.abs(a.p-x.p)?Math.abs(c.p-x.p)/Math.abs(a.p-x.p):null}],
    [0,4,D=>{const x=D.pts[0],c=D.pts[3],d=D.pts[4];return d&&Math.abs(c.p-x.p)?Math.abs(c.p-d.p)/Math.abs(c.p-x.p):null}]])});
-def('abcd',{label:'Pola ABCD',n:4,def:patDef,props:['c','w','tc'],geo:pattern(['A','B','C','D'],[],[[0,2,D=>ratio(D,0,1,2)],[1,3,D=>ratio(D,1,2,3)]])});
-def('hs',{label:'Head & shoulders',n:7,def:patDef,props:['c','w','f','fo','tc'],geo:(P,D,S,E)=>{
+def('abcd',{label:'Pola ABCD',n:4,def:patDef,props:['c','w','d','tc','lfs'],geo:pattern(['A','B','C','D'],[],[[0,2,D=>ratio(D,0,1,2)],[1,3,D=>ratio(D,1,2,3)]])});
+def('hs',{label:'Head & shoulders',n:7,def:patDef,props:['c','w','d','f','fo','fon','tc','lfs'],geo:(P,D,S,E)=>{
   const o=pattern(['','Bahu kiri','','Kepala','','Bahu kanan',''],[[0,1,2],[2,3,4],[4,5,6]],[])(P,D,S,E);
   if(P[4])o.push(L(P[2],P[4],{eL:true,eR:true,d:1,c:S.c}));return o}});
-def('tripat',{label:'Pola segitiga',n:4,def:patDef,props:['c','w','f','fo','tc'],geo:(P,D,S,E)=>{
+def('tripat',{label:'Pola segitiga',n:4,def:patDef,props:['c','w','d','f','fo','fon','tc','lfs'],geo:(P,D,S,E)=>{
   const o=[];if(P[3]){o.push(PL([P[0],P[1],P[3],P[2]],{close:true,f:fill(S),c:false,nohit:true}),L(P[0],P[2],{eR:true,d:1}),L(P[1],P[3],{eR:true,d:1}))}
   return o.concat(pattern(['A','B','C','D'],[],[])(P,D,S,E))}});
-def('three',{label:'Three drives',n:7,def:patDef,props:['c','w','tc'],geo:pattern(['','1','','2','','3',''],[],[[1,3,D=>ratio(D,1,2,3)],[3,5,D=>ratio(D,3,4,5)]])});
+def('three',{label:'Three drives',n:7,def:patDef,props:['c','w','d','tc','lfs'],geo:pattern(['','1','','2','','3',''],[],[[1,3,D=>ratio(D,1,2,3)],[3,5,D=>ratio(D,3,4,5)]])});
 // ELLIOTT
-const ew=labels=>(P,D,S,E)=>{const o=[PL(P,{})];labels.forEach((s,i)=>{if(s&&P[i])o.push(ptLabel(P,i,s,S.c,E,{fs:13}))});return o};
-const ewDef={c:'#26a69a',w:2,d:0};
-def('ew_imp',{label:'Elliott impuls (12345)',n:6,def:ewDef,props:['c','w','d'],geo:ew(['0','1','2','3','4','5'])});
-def('ew_cor',{label:'Elliott koreksi (ABC)',n:4,def:Object.assign({},ewDef,{c:'#ff9800'}),props:['c','w','d'],geo:ew(['0','A','B','C'])});
-def('ew_tri',{label:'Elliott segitiga (ABCDE)',n:6,def:Object.assign({},ewDef,{c:'#ff9800'}),props:['c','w','d'],geo:ew(['0','A','B','C','D','E'])});
-def('ew_dbl',{label:'Elliott double combo (WXY)',n:4,def:Object.assign({},ewDef,{c:'#4c8dff'}),props:['c','w','d'],geo:ew(['0','W','X','Y'])});
-def('ew_tpl',{label:'Elliott triple combo (WXYXZ)',n:6,def:Object.assign({},ewDef,{c:'#4c8dff'}),props:['c','w','d'],geo:ew(['0','W','X','Y','X','Z'])});
+const ew=labels=>(P,D,S,E)=>{const o=[PL(P,{})];labels.forEach((s,i)=>{if(s&&P[i])o.push(ptLabel(P,i,s,S.c,E,{fs:S.lfs||13}))});return o};
+const ewDef={c:'#26a69a',w:2,d:0,lfs:13};
+def('ew_imp',{label:'Elliott impuls (12345)',n:6,def:ewDef,props:['c','w','d','lfs'],geo:ew(['0','1','2','3','4','5'])});
+def('ew_cor',{label:'Elliott koreksi (ABC)',n:4,def:Object.assign({},ewDef,{c:'#ff9800'}),props:['c','w','d','lfs'],geo:ew(['0','A','B','C'])});
+def('ew_tri',{label:'Elliott segitiga (ABCDE)',n:6,def:Object.assign({},ewDef,{c:'#ff9800'}),props:['c','w','d','lfs'],geo:ew(['0','A','B','C','D','E'])});
+def('ew_dbl',{label:'Elliott double combo (WXY)',n:4,def:Object.assign({},ewDef,{c:'#4c8dff'}),props:['c','w','d','lfs'],geo:ew(['0','W','X','Y'])});
+def('ew_tpl',{label:'Elliott triple combo (WXYXZ)',n:6,def:Object.assign({},ewDef,{c:'#4c8dff'}),props:['c','w','d','lfs'],geo:ew(['0','W','X','Y','X','Z'])});
 // SIKLUS
 def('cyc',{label:'Garis siklus',n:2,def:{c:BLUE,w:1,d:0},props:['c','w','d'],geo:(P,D,S,E)=>{
   const i0=E.it(D.pts[0].t),u=Math.abs(E.it(D.pts[1].t)-i0),o=[L(P[0],P[1],{d:1,w:1})];if(u<1)return o;
   for(let k=0;k<500;k++){const x=E.x(i0+u*k);if(x>E.pw+5)break;if(x>=-5)o.push(L({x,y:0},{x,y:E.ph},{}))}return o}});
-def('tcyc',{label:'Siklus waktu',n:2,def:{c:BLUE,w:1,d:0,f:BLUE,fo:0.06},props:['c','w','d','f','fo'],geo:(P,D,S,E)=>{
+def('tcyc',{label:'Siklus waktu',n:2,def:{c:BLUE,w:1,d:0,f:BLUE,fo:0.06},props:['c','w','d','f','fo','fon'],geo:(P,D,S,E)=>{
   const [a,b]=P,i0=E.it(D.pts[0].t),u=Math.abs(E.it(D.pts[1].t)-i0),o=[];if(u<1)return [L(a,b)];
   const rx=u*E.bs/2,ry=Math.max(6,Math.abs(b.y-a.y)),up=b.y<=a.y;
   for(let k=0;k<300;k++){const cx=E.x(i0+u*(k+0.5));if(cx-rx>E.pw)break;if(cx+rx<0)continue;o.push(EL(cx,a.y,rx,ry,{a0:up?Math.PI:0,a1:up?Math.PI*2:Math.PI,f:fill(S)}))}
@@ -338,10 +375,10 @@ const span=(D,E)=>{const [i0,i1]=rng(E,D.pts[0].t,D.pts[1].t);let v=0;if(E.hasVo
   return Math.round(E.it(D.pts[1].t)-E.it(D.pts[0].t))+' bar · '+CE.fmtSpan(D.pts[1].t-D.pts[0].t)+(E.hasVol?' · Vol '+CE.fmtVol(v):'')};
 const pdiff=(D,E)=>{const dp=D.pts[1].p-D.pts[0].p;return F.sgn(dp,E.fp)+' ('+F.pct(D.pts[0].p,D.pts[1].p)+') · '+Math.round(dp/Math.pow(10,-E.prec))+' tick'};
 const mLbl=(x,y,s,col,below)=>TX(x,y+(below?6:-6),s,{al:'center',bl:below?'top':'bottom',bg:CE.rgba(col,0.92),c:'#fff',fs:11,mono:true});
-def('prange',{label:'Rentang harga',n:2,box:true,def:{c:BLUE,f:BLUE,fo:0.12,w:1},props:['c','f','fo'],geo:(P,D,S,E)=>{
+def('prange',{label:'Rentang harga',n:2,box:true,def:{c:BLUE,f:BLUE,fo:0.12,w:1},props:['c','f','fo','fon'],geo:(P,D,S,E)=>{
   const [a,b]=P,xm=(a.x+b.x)/2;return [PL(box(a.x,a.y,b.x,b.y),{close:true,f:fill(S),c:false}),L({x:a.x,y:a.y},{x:b.x,y:a.y}),L({x:a.x,y:b.y},{x:b.x,y:b.y}),
     L({x:xm,y:a.y},{x:xm,y:b.y},{ah:true}),mLbl(xm,b.y,pdiff(D,E),S.c,b.y>a.y)]}});
-def('drange',{label:'Rentang tanggal',n:2,box:true,def:{c:BLUE,f:BLUE,fo:0.12,w:1},props:['c','f','fo'],geo:(P,D,S,E)=>{
+def('drange',{label:'Rentang tanggal',n:2,box:true,def:{c:BLUE,f:BLUE,fo:0.12,w:1},props:['c','f','fo','fon'],geo:(P,D,S,E)=>{
   const [a,b]=P,ym=(a.y+b.y)/2;return [PL(box(a.x,a.y,b.x,b.y),{close:true,f:fill(S),c:false}),L({x:a.x,y:a.y},{x:a.x,y:b.y}),L({x:b.x,y:a.y},{x:b.x,y:b.y}),
     L({x:a.x,y:ym},{x:b.x,y:ym},{ah:true}),mLbl((a.x+b.x)/2,Math.max(a.y,b.y),span(D,E),S.c,true)]}});
 const dpGeo=(P,D,S,E,col)=>{const [a,b]=P,xm=(a.x+b.x)/2,ym=(a.y+b.y)/2,c=col||S.c;
@@ -351,32 +388,34 @@ def('dprange',{label:'Rentang tanggal & harga',n:2,box:true,def:{c:BLUE,f:BLUE,f
 def('measure',{label:'Ukur',n:2,hidden:true,def:{fo:0.15,w:1},geo:(P,D,S,E)=>dpGeo(P,D,S,E,D.pts[1].p>=D.pts[0].p?'#4c8dff':'#f23645')});
 
 // ===================================================================================================================== BENTUK
-def('brush',{label:'Kuas',n:0,free:true,noh:true,def:{c:ORANGE,w:2,d:0},props:['c','w'],geo:P=>[PL(P,{})]});
+def('brush',{label:'Kuas',n:0,free:true,noh:true,def:{c:ORANGE,w:2,d:0},props:['c','w','d','al','ar'],geo:(P,D,S)=>[PL(P,{ah:S.ar,at:S.al})]});
 def('hl',{label:'Stabilo',n:0,free:true,noh:true,def:{c:'#ffeb3b',w:14,fo:0.35},props:['c','w','fo'],geo:(P,D,S)=>[PL(P,{c:CE.rgba(S.c,S.fo!=null?S.fo:0.35)})]});
-def('arrowmk',{label:'Penanda panah',n:2,def:{c:BLUE,w:1,txt:''},props:['c','txt','tc','fs'],geo:(P,D,S)=>{
+def('arrowmk',{label:'Penanda panah',n:2,def:{c:BLUE,w:1,txt:''},props:['c','txt','tc','fs','b','it'],geo:(P,D,S)=>{
   const [a,b]=P,len=G.dist(a,b);if(len<3)return [];const ux=(b.x-a.x)/len,uy=(b.y-a.y)/len,nx=-uy,ny=ux,hw=Math.min(len*0.45,13),sw=hw*0.42,hl=Math.min(len*0.55,hw*1.6),hb={x:b.x-ux*hl,y:b.y-uy*hl};
   const o=[PL([{x:a.x+nx*sw,y:a.y+ny*sw},{x:hb.x+nx*sw,y:hb.y+ny*sw},{x:hb.x+nx*hw,y:hb.y+ny*hw},b,{x:hb.x-nx*hw,y:hb.y-ny*hw},{x:hb.x-nx*sw,y:hb.y-ny*sw},{x:a.x-nx*sw,y:a.y-ny*sw}],{close:true,f:S.c,c:false})];
-  if(D.txt)o.push(TX(a.x-ux*8,a.y-uy*8,D.txt,{al:ux>0?'right':'left',bl:'middle',c:S.tc||S.c,fs:S.fs||12}));return o}});
-def('arrow',{label:'Panah',n:2,def:{c:BLUE,w:2,d:0},props:['c','w','d'],geo:P=>[L(P[0],P[1],{ah:true})]});
+  if(D.txt)o.push(TX(a.x-ux*8,a.y-uy*8,D.txt,{al:ux>0?'right':'left',bl:'middle',c:S.tc||S.c,fs:S.fs||12,b:S.b,it:S.it}));return o}});
+def('arrow',{label:'Panah',n:2,def:{c:BLUE,w:2,d:0,ar:true},props:['c','w','d','al','ar'],geo:(P,D,S)=>[L(P[0],P[1],{ah:S.ar!==false,at:S.al})]});
 const mk=dir=>(P,D,S)=>{const a=P[0],s=8,y=a.y+(dir>0?s*0.2:-s*0.2),o=[];
   const pts=dir>0?[{x:a.x,y},{x:a.x+s,y:y+s},{x:a.x+s*0.42,y:y+s},{x:a.x+s*0.42,y:y+s*2.1},{x:a.x-s*0.42,y:y+s*2.1},{x:a.x-s*0.42,y:y+s},{x:a.x-s,y:y+s}]
     :[{x:a.x,y},{x:a.x+s,y:y-s},{x:a.x+s*0.42,y:y-s},{x:a.x+s*0.42,y:y-s*2.1},{x:a.x-s*0.42,y:y-s*2.1},{x:a.x-s*0.42,y:y-s},{x:a.x-s,y:y-s}];
-  o.push(PL(pts,{close:true,f:S.c,c:false}));if(D.txt)o.push(TX(a.x,y+(dir>0?s*2.1+4:-s*2.1-4),D.txt,{al:'center',bl:dir>0?'top':'bottom',c:S.tc||S.c,fs:S.fs||12}));return o};
-def('arrowup',{label:'Panah naik',n:1,def:{c:'#26a69a',txt:''},props:['c','txt','tc','fs'],geo:mk(1)});
-def('arrowdn',{label:'Panah turun',n:1,def:{c:'#f23645',txt:''},props:['c','txt','tc','fs'],geo:mk(-1)});
-const SP=['c','w','d','f','fo'];
-def('rect',{label:'Persegi',n:2,box:true,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15},props:[...SP,'el','er','txt','tc','fs'],geo:(P,D,S,E)=>{
+  o.push(PL(pts,{close:true,f:S.c,c:false}));if(D.txt)o.push(TX(a.x,y+(dir>0?s*2.1+4:-s*2.1-4),D.txt,{al:'center',bl:dir>0?'top':'bottom',c:S.tc||S.c,fs:S.fs||12,b:S.b,it:S.it}));return o};
+def('arrowup',{label:'Panah naik',n:1,def:{c:'#26a69a',txt:''},props:['c','txt','tc','fs','b','it'],geo:mk(1)});
+def('arrowdn',{label:'Panah turun',n:1,def:{c:'#f23645',txt:''},props:['c','txt','tc','fs','b','it'],geo:mk(-1)});
+const SP=['c','w','d','f','fo','fon'];
+def('rect',{label:'Persegi',n:2,box:true,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15,tah:'c',tav:'m'},props:[...SP,'el','er','txt','tc','fs','b','it','tah','tav'],geo:(P,D,S,E)=>{
   const [a,b]=P,x0=S.el?0:Math.min(a.x,b.x),x1=S.er?E.pw:Math.max(a.x,b.x),o=[PL(box(x0,a.y,x1,b.y),{close:true,f:fill(S)})];
-  if(D.txt)o.push(TX((a.x+b.x)/2,(a.y+b.y)/2,D.txt,{al:'center',bl:'middle',c:S.tc||S.c,fs:S.fs||12,nohit:true}));return o}});
+  if(D.txt){const ah=S.tah||'c',av=S.tav||'m',lo=Math.min(a.x,b.x),hi=Math.max(a.x,b.x),tp=Math.min(a.y,b.y),bt=Math.max(a.y,b.y);   // teks di dalam kotak
+    o.push(TX(ah==='l'?lo+6:ah==='r'?hi-6:(a.x+b.x)/2,av==='t'?tp+6:av==='b'?bt-6:(a.y+b.y)/2,D.txt,{al:ah==='l'?'left':ah==='r'?'right':'center',bl:av==='t'?'top':av==='b'?'bottom':'middle',c:S.tc||S.c,fs:S.fs||12,nohit:true,b:S.b,it:S.it}))}
+  return o}});
 def('rrect',{label:'Persegi diputar',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15},props:SP,geo:(P,D,S)=>{
   const [a,b,c]=P;if(!c)return [L(a,b)];const l=G.dist(a,b)||1,nx=-(b.y-a.y)/l,ny=(b.x-a.x)/l,w=(c.x-a.x)*nx+(c.y-a.y)*ny;
   return [PL([a,b,{x:b.x+nx*w,y:b.y+ny*w},{x:a.x+nx*w,y:a.y+ny*w}],{close:true,f:fill(S)})]},
   hdl:P=>{const [a,b,c]=P;if(!c)return [{...a,k:0},{...b,k:1}];const l=G.dist(a,b)||1,nx=-(b.y-a.y)/l,ny=(b.x-a.x)/l,w=(c.x-a.x)*nx+(c.y-a.y)*ny,m=G.mid(a,b);
     return [{...a,k:0},{...b,k:1},{x:m.x+nx*w,y:m.y+ny*w,k:2}]}});
-def('path',{label:'Jalur',n:-1,def:{c:BLUE,w:2,d:0},props:['c','w','d'],geo:P=>[PL(P,{ah:true})]});
+def('path',{label:'Jalur',n:-1,def:{c:BLUE,w:2,d:0,ar:true},props:['c','w','d','al','ar'],geo:(P,D,S)=>[PL(P,{ah:S.ar!==false,at:S.al})]});
 def('circle',{label:'Lingkaran',n:2,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15},props:SP,geo:(P,D,S)=>{const [a,b]=P,r=G.dist(a,b);return [EL(a.x,a.y,r,r,{f:fill(S)})]}});
 def('ellipse',{label:'Elips',n:2,box:true,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15},props:SP,geo:(P,D,S)=>{const [a,b]=P;return [EL((a.x+b.x)/2,(a.y+b.y)/2,Math.abs(b.x-a.x)/2,Math.abs(b.y-a.y)/2,{f:fill(S)})]}});
-def('poly',{label:'Polyline',n:-1,closable:true,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15,cl:false},props:[...SP,'cl'],geo:(P,D,S)=>[PL(P,{close:!!S.cl,f:S.cl?fill(S):null})]});
+def('poly',{label:'Polyline',n:-1,closable:true,nostick:['cl'],def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15,cl:false},props:[...SP,'cl'],geo:(P,D,S)=>[PL(P,{close:!!S.cl,f:S.cl?fill(S):null})]});
 def('triangle',{label:'Segitiga',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15},props:SP,geo:(P,D,S)=>[PL(P,{close:P.length>2,f:P.length>2?fill(S):null})]});
 def('arc',{label:'Busur',n:3,def:{c:BLUE,w:2,d:0,f:BLUE,fo:0.15},props:SP,geo:(P,D,S)=>{const [a,b,c]=P;if(!c)return [L(a,b)];
   return [{k:'q',a,b,cp:{x:2*c.x-(a.x+b.x)/2,y:2*c.y-(a.y+b.y)/2},f:fill(S)}]}});
@@ -384,27 +423,30 @@ def('curve',{label:'Kurva',n:3,def:{c:BLUE,w:2,d:0},props:['c','w','d'],geo:P=>{
 def('dcurve',{label:'Kurva ganda',n:3,def:{c:BLUE,w:2,d:0},props:['c','w','d'],geo:P=>{const [a,b,c]=P;if(!c)return [L(a,b)];const m=G.mid(a,b);return [{k:'cb',a,b,c1:c,c2:{x:2*m.x-c.x,y:2*m.y-c.y}}]}});
 
 // ===================================================================================================================== TEKS & CATATAN
-const TP=['tc','fs','b','bg','bgo','txt'];
-const tbox=(S,E)=>S.bg?CE.rgba(S.bg,S.bgo!=null?S.bgo:0.85):null;
+// TP = teks seperti TradingView: isi, warna, ukuran, tebal, miring, latar (nyala + warna + kepekatan), bingkai, perataan
+const TP=['txt','tc','fs','b','it','bgon','bg','bgo','bdon','bdc','tah'];
+const tAl=S=>S.tah==='c'?'center':S.tah==='r'?'right':undefined;
+const tBd=S=>S.bdon?(S.bdc||S.tc||'#e6ecf5'):undefined;
+const tbox=(S,E)=>S.bg&&S.bgon!==false?CE.rgba(S.bg,S.bgo!=null?S.bgo:0.85):null;   // bgon:false = latar teks dimatikan
 const shown=(D,S,E)=>S.show||E.sel===D.id||E.hov===D.id;
-def('text',{label:'Teks',n:1,edit:true,txt:'Teks',def:{tc:'#e6ecf5',fs:14,b:false,bg:'',bgo:0.85},props:TP,geo:(P,D,S,E)=>[TX(P[0].x,P[0].y,D.txt||' ',{c:S.tc,fs:S.fs,b:S.b,bg:tbox(S,E),bl:'middle'})]});
-def('atext',{label:'Teks terjangkar (layar)',n:1,scr:true,edit:true,txt:'Catatan',def:{tc:'#e6ecf5',fs:14,b:false,bg:'#1e2738',bgo:0.85},props:TP,geo:(P,D,S,E)=>[TX(P[0].x,P[0].y,D.txt||' ',{c:S.tc,fs:S.fs,b:S.b,bg:tbox(S,E),bl:'middle'})]});
-def('note',{label:'Catatan',n:1,edit:true,txt:'Catatan',def:{c:'#ffb74d',tc:'#e6ecf5',fs:12,bg:'#1e2738',bgo:0.95,show:false},props:['c','tc','fs','bg','bgo','show','txt'],geo:(P,D,S,E)=>{
+def('text',{label:'Teks',n:1,edit:true,txt:'Teks',def:{tc:'#e6ecf5',fs:14,b:false,bg:'',bgo:0.85,tah:'l'},props:TP,geo:(P,D,S,E)=>[TX(P[0].x,P[0].y,D.txt||' ',{c:S.tc,fs:S.fs,b:S.b,bg:tbox(S,E),bl:'middle',it:S.it,bd:tBd(S),al:tAl(S)})]});
+def('atext',{label:'Teks terjangkar (layar)',n:1,scr:true,edit:true,txt:'Catatan',def:{tc:'#e6ecf5',fs:14,b:false,bg:'#1e2738',bgo:0.85,tah:'l'},props:TP,geo:(P,D,S,E)=>[TX(P[0].x,P[0].y,D.txt||' ',{c:S.tc,fs:S.fs,b:S.b,bg:tbox(S,E),bl:'middle',it:S.it,bd:tBd(S),al:tAl(S)})]});
+def('note',{label:'Catatan',n:1,edit:true,txt:'Catatan',def:{c:'#ffb74d',tc:'#e6ecf5',fs:12,bg:'#1e2738',bgo:0.95,show:false},props:['c','txt','tc','fs','b','it','bgon','bg','bgo','show'],geo:(P,D,S,E)=>{
   const a=P[0],o=[PL(box(a.x-8,a.y-8,a.x+8,a.y+8),{close:true,f:S.c,c:false}),TX(a.x,a.y,'✎',{al:'center',bl:'middle',c:'#1a1206',fs:11,b:true,nohit:true})];
-  if(shown(D,S,E)&&D.txt)o.push(TX(a.x+12,a.y-8,D.txt,{c:S.tc,fs:S.fs,bg:tbox(S,E)||'rgba(30,39,56,.95)',bd:S.c}));return o}});
-def('pnote',{label:'Catatan harga',n:2,edit:true,txt:'',askText:false,def:{c:BLUE,tc:'#ffffff',fs:12,w:1},props:['c','tc','fs','txt'],geo:(P,D,S,E)=>{
-  const [a,b]=P;return [L(a,b),EL(a.x,a.y,3,3,{f:S.c}),TX(b.x,b.y,(D.txt?D.txt+'\n':'')+E.fp(D.pts[0].p),{al:b.x>=a.x?'left':'right',bl:'middle',bg:CE.rgba(S.c,0.92),c:S.tc,fs:S.fs,mono:!D.txt})]}});
-def('pin',{label:'Pin',n:1,edit:true,txt:'',def:{c:'#f23645',tc:'#e6ecf5',fs:12,show:false},props:['c','tc','fs','show','txt'],geo:(P,D,S,E)=>{
-  const a=P[0],o=[L(a,{x:a.x,y:a.y-12},{w:2}),EL(a.x,a.y-17,6,6,{f:S.c})];if(shown(D,S,E)&&D.txt)o.push(TX(a.x+10,a.y-26,D.txt,{c:S.tc,fs:S.fs,bg:'rgba(30,39,56,.95)',bd:S.c}));return o}});
-def('callout',{label:'Callout',n:2,edit:true,txt:'Callout',def:{c:BLUE,tc:'#ffffff',fs:13,bg:BLUE,bgo:0.92},props:['c','tc','fs','bg','bgo','txt'],geo:(P,D,S,E)=>{
-  const [a,b]=P;return [L(a,b,{w:2,nohit:true}),EL(a.x,a.y,3,3,{f:S.c}),TX(b.x,b.y,D.txt||' ',{al:'center',bl:'middle',bg:tbox(S,E)||CE.rgba(S.c,0.92),c:S.tc,fs:S.fs,pad:8})]}});
-def('comment',{label:'Komentar',n:1,edit:true,txt:'Komentar',def:{c:BLUE,tc:'#ffffff',fs:13},props:['c','tc','fs','txt'],geo:(P,D,S,E)=>{
-  const a=P[0],t=TX(a.x+6,a.y-14,D.txt||' ',{bl:'bottom',bg:CE.rgba(S.c,0.92),c:S.tc,fs:S.fs,pad:7,r:8});
+  if(shown(D,S,E)&&D.txt)o.push(TX(a.x+12,a.y-8,D.txt,{c:S.tc,fs:S.fs,bg:S.bgon===false?null:tbox(S,E)||'rgba(30,39,56,.95)',bd:S.c,b:S.b,it:S.it}));return o}});
+def('pnote',{label:'Catatan harga',n:2,edit:true,txt:'',askText:false,def:{c:BLUE,tc:'#ffffff',fs:12,w:1},props:['c','txt','tc','fs','b','it'],geo:(P,D,S,E)=>{
+  const [a,b]=P;return [L(a,b),EL(a.x,a.y,3,3,{f:S.c}),TX(b.x,b.y,(D.txt?D.txt+'\n':'')+E.fp(D.pts[0].p),{al:b.x>=a.x?'left':'right',bl:'middle',bg:CE.rgba(S.c,0.92),c:S.tc,fs:S.fs,mono:!D.txt,b:S.b,it:S.it})]}});
+def('pin',{label:'Pin',n:1,edit:true,txt:'',def:{c:'#f23645',tc:'#e6ecf5',fs:12,show:false},props:['c','txt','tc','fs','b','it','show'],geo:(P,D,S,E)=>{
+  const a=P[0],o=[L(a,{x:a.x,y:a.y-12},{w:2}),EL(a.x,a.y-17,6,6,{f:S.c})];if(shown(D,S,E)&&D.txt)o.push(TX(a.x+10,a.y-26,D.txt,{c:S.tc,fs:S.fs,bg:'rgba(30,39,56,.95)',bd:S.c,b:S.b,it:S.it}));return o}});
+def('callout',{label:'Callout',n:2,edit:true,txt:'Callout',def:{c:BLUE,tc:'#ffffff',fs:13,bg:BLUE,bgo:0.92},props:['c','txt','tc','fs','b','it','bgon','bg','bgo'],geo:(P,D,S,E)=>{
+  const [a,b]=P;return [L(a,b,{w:2,nohit:true}),EL(a.x,a.y,3,3,{f:S.c}),TX(b.x,b.y,D.txt||' ',{al:'center',bl:'middle',bg:S.bgon===false?null:tbox(S,E)||CE.rgba(S.c,0.92),c:S.tc,fs:S.fs,pad:8,b:S.b,it:S.it})]}});
+def('comment',{label:'Komentar',n:1,edit:true,txt:'Komentar',def:{c:BLUE,tc:'#ffffff',fs:13},props:['c','txt','tc','fs','b','it'],geo:(P,D,S,E)=>{
+  const a=P[0],t=TX(a.x+6,a.y-14,D.txt||' ',{bl:'bottom',bg:CE.rgba(S.c,0.92),c:S.tc,fs:S.fs,pad:7,r:8,b:S.b,it:S.it});
   return [PL([{x:a.x,y:a.y},{x:a.x+6,y:a.y-15},{x:a.x+16,y:a.y-15}],{close:true,f:CE.rgba(S.c,0.92),c:false}),t]}});
-def('plabel',{label:'Label harga',n:1,def:{c:BLUE,tc:'#ffffff',fs:12},props:['c','tc','fs'],geo:(P,D,S,E)=>{
-  const a=P[0];return [PL([{x:a.x,y:a.y},{x:a.x+8,y:a.y-8},{x:a.x+8,y:a.y+8}],{close:true,f:CE.rgba(S.c,0.95),c:false}),TX(a.x+8,a.y,E.fp(D.pts[0].p),{bl:'middle',bg:CE.rgba(S.c,0.95),c:S.tc,fs:S.fs,mono:true,r:3})]}});
-def('signpost',{label:'Signpost',n:1,edit:true,txt:'Sinyal',def:{c:'#ff9800',tc:'#1a1206',fs:12},props:['c','tc','fs','txt'],geo:(P,D,S,E)=>{
-  const a=P[0],top=a.y-34;return [L(a,{x:a.x,y:top},{w:2}),EL(a.x,a.y,2.5,2.5,{f:S.c}),TX(a.x,top,D.txt||' ',{al:'center',bl:'bottom',bg:CE.rgba(S.c,0.95),c:S.tc,fs:S.fs,b:true,pad:6,r:10})]}});
+def('plabel',{label:'Label harga',n:1,def:{c:BLUE,tc:'#ffffff',fs:12},props:['c','tc','fs','b'],geo:(P,D,S,E)=>{
+  const a=P[0];return [PL([{x:a.x,y:a.y},{x:a.x+8,y:a.y-8},{x:a.x+8,y:a.y+8}],{close:true,f:CE.rgba(S.c,0.95),c:false}),TX(a.x+8,a.y,E.fp(D.pts[0].p),{bl:'middle',bg:CE.rgba(S.c,0.95),c:S.tc,fs:S.fs,mono:true,r:3,b:S.b})]}});
+def('signpost',{label:'Signpost',n:1,edit:true,txt:'Sinyal',def:{c:'#ff9800',tc:'#1a1206',fs:12,b:true},props:['c','txt','tc','fs','b','it'],geo:(P,D,S,E)=>{
+  const a=P[0],top=a.y-34;return [L(a,{x:a.x,y:top},{w:2}),EL(a.x,a.y,2.5,2.5,{f:S.c}),TX(a.x,top,D.txt||' ',{al:'center',bl:'bottom',bg:CE.rgba(S.c,0.95),c:S.tc,fs:S.fs,b:S.b!=null?S.b:true,pad:6,r:10,it:S.it})]}});
 def('flag',{label:'Bendera',n:1,def:{c:'#f23645',w:2},props:['c'],geo:(P,D,S)=>{const a=P[0];
   return [L(a,{x:a.x,y:a.y-24},{w:2}),PL([{x:a.x,y:a.y-24},{x:a.x+15,y:a.y-24},{x:a.x+11,y:a.y-19.5},{x:a.x+15,y:a.y-15},{x:a.x,y:a.y-15}],{close:true,f:S.c,c:false})]}});
 def('emoji',{label:'Emoji / ikon',n:1,def:{em:'🚀',fs:26},props:['em','fs'],geo:(P,D,S)=>[TX(P[0].x,P[0].y,S.em||'🚀',{al:'center',bl:'middle',fs:S.fs||26})]});

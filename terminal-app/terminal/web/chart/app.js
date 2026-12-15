@@ -450,7 +450,7 @@ class App{
     cat.then(()=>{if(this.dead)return;this._remap(!this.waitCat);if(pend){pend=false;this._openAsset(asset,!this.waitCat,true)}
       ready();for(const p of this.panes)p.title();this._sync();this._tabs()})
       .catch(e=>{if(this.dead)return;ready();T.toast('Daftar pair gagal dimuat',e.message,'err',5000)});
-    this._wsRemote();this._timers();this._keys();this._toolsUI();this._storeUI();
+    this._wsRemote();if(CT.last)CT.last.sync(true);this._timers();this._keys();this._toolsUI();this._storeUI();
     if(T.CD)T.CD.onMount(this);                                                // template gambar + pemberitahuan impor otomatis
   }
   activePane(){return this.panes[this.act]||this.panes[0]||null}
@@ -915,21 +915,18 @@ class App{
     if(!p||!D||!CT.TOOLS[D.tool]){f.style.display='none';return}
     const L=p.layer,tl=CT.TOOLS[D.tool],S=Object.assign({},tl.def,D.s),props=tl.props||['c','w','d'];
     f.replaceChildren(h('span',{class:'ca-fl'},tl.label||D.tool));
-    const col=(k,title)=>{
-      const inp=h('input',{type:'color',value:CE.hexOf(S[k]||'#2962ff')});let before=null;
-      const grab=()=>{if(!before)before=CS.clone(CS.pack(D))};
-      inp.addEventListener('pointerdown',grab);inp.addEventListener('focus',grab);
-      inp.addEventListener('input',()=>{grab();D.s=Object.assign({},D.s,{[k]:inp.value});L.store.touch(D)});
-      inp.addEventListener('change',()=>{grab();L.store.commit(D,before);before=null});
-      return h('label',{class:'ca-fc',title,style:{'--c':S[k]||'#2962ff'}},inp);
-    };
-    if(props.includes('c'))f.append(col('c','Warna garis'));
-    if(props.includes('f'))f.append(col('f','Warna isi'));
-    if(props.includes('tc'))f.append(col('tc','Warna teks'));
-    if(props.includes('w')){const s=h('select',{title:'Tebal garis'});[1,2,3,4,6].forEach(v=>s.append(h('option',{value:v,selected:+S.w===v},v+' px')));
-      s.onchange=()=>L.edit(X=>{X.s=Object.assign({},X.s,{w:+s.value})});f.append(s)}
-    if(props.includes('d')){const s=h('select',{title:'Gaya garis'});[[0,'━━━'],[1,'╍╍╍'],[2,'┈┈┈'],[3,'─ · ─']].forEach(([v,l])=>s.append(h('option',{value:v,selected:+(S.d||0)===v},l)));
-      s.onchange=()=>L.edit(X=>{X.s=Object.assign({},X.s,{d:+s.value})});f.append(s)}
+    // warna: pemilih ala TradingView (palet + kepekatan) -> pratinjau langsung, satu langkah undo saat pemilih ditutup
+    let before=null;
+    const grab=()=>{if(!before)before=CS.clone(CS.pack(D))};
+    const put=(k,v)=>{grab();D.s=Object.assign({},D.s,{[k]:v});S[k]=v;L.store.touch(D)};
+    const col=(k,title,get)=>CT.ui.colorBtn(get,v=>put(k,v),{title,key:k,cls:'ca-fcb',hi:false,
+      alpha:k==='f'||(k==='c'&&D.tool==='hl')?{get:()=>S.fo!=null&&isFinite(+S.fo)?+S.fo:(k==='f'?0.15:0.35),set:a=>put('fo',a)}:true,   // isi & stabilo: kepekatan di fo
+      done:()=>{if(before){const b0=before;before=null;L.store.commit(D,b0)}}});
+    if(props.includes('c'))f.append(col('c','Warna garis',()=>S.c||'#2962ff'));
+    if(props.includes('f'))f.append(col('f','Warna isi',()=>S.f||S.c||'#2962ff'));
+    if(props.includes('tc'))f.append(col('tc','Warna teks',()=>S.tc||S.c||'#e6ecf5'));
+    if(props.includes('w'))f.append(CT.ui.lineBtn('w',()=>+S.w||1,v=>L.edit(X=>{X.s=Object.assign({},X.s,{w:+v})}),{opts:D.tool==='hl'?CT.ui.HL_OPTS:null,hi:false}));
+    if(props.includes('d'))f.append(CT.ui.lineBtn('d',()=>+(S.d||0),v=>L.edit(X=>{X.s=Object.assign({},X.s,{d:+v})}),{hi:false}));
     const tb=btn(CT.ICON.tpl,'Template '+(tl.label||D.tool)+': simpan setelan ini, pakai template tersimpan, jadikan bawaan',
       ()=>{if(CT.tplMenu)CT.tplMenu(tb,D,{layer:L})});
     f.append(...[h('i',{class:'ca-vs'}),
@@ -1372,7 +1369,7 @@ class App{
     this.off.push(CS.tpl.on(()=>this._storeUI()));
     this.off.push(CT.onState(()=>this._toolsUI()));
   }
-  _syncStores(){const seen=new Set();for(const p of this.panes){const s=p.layer.store;if(s&&!seen.has(s)){seen.add(s);s.sync()}}if(!document.hidden)CS.tpl.sync()}
+  _syncStores(){const seen=new Set();for(const p of this.panes){const s=p.layer.store;if(s&&!seen.has(s)){seen.add(s);s.sync()}}if(!document.hidden){CS.tpl.sync();if(CT.last)CT.last.sync()}}
   _keys(){
     const kd=e=>{
       if(this.dead||!this.root.isConnected)return;

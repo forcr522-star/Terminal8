@@ -357,6 +357,107 @@
 .ca-objf{margin-top:8px;font-size:max(11.5px,calc(11.5*var(--u)))}
 .tm-modal.ca-cfm .tm-box{width:min(max(440px,calc(440*var(--u))),100%)}
 
+/* ---------------------------------------------------------------- pengaturan gambar ala TradingView (props.js) · sudut tajam */
+.tm-modal.ct-props .tm-box{width:min(max(480px,calc(480*var(--u))),100%);max-height:min(90vh,900px);border-radius:2px}
+.ct-props .ct-dlg.cp-dlg{padding:0 16px 14px;gap:0}
+.ct-props .tabs.cp-tabs{position:sticky;top:0;z-index:6;display:flex;align-self:stretch;width:auto;max-width:none;gap:0;margin:0 -16px;padding:0 10px;border:0;border-bottom:1px solid var(--line2);border-radius:0;background:var(--panel2);overflow-x:auto;scrollbar-width:none}
+.ct-props .tabs.cp-tabs button{flex:none;height:max(38px,calc(38*var(--u)));padding:0 12px;margin:0;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;
+  color:var(--mut);font:600 max(11.5px,calc(11.5*var(--u)))/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.ct-props .tabs.cp-tabs button:hover{color:var(--txt);background:none}
+.ct-props .tabs.cp-tabs button.on{color:var(--acc);border-bottom-color:var(--acc);background:none}
+.ct-props .cp-tab{padding-top:8px;gap:0}
+.ct-props .cp-r{display:grid;grid-template-columns:minmax(118px,34%) minmax(0,1fr);align-items:center;gap:6px 14px;min-height:max(38px,calc(38*var(--u)));padding:4px 0;border-bottom:1px solid var(--line0)}
+.ct-props .cp-r1{grid-template-columns:minmax(0,1fr)}
+.ct-props .cp-l{color:var(--mut);font-size:max(12.5px,calc(12.5*var(--u)))}
+.ct-props .cp-c{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.ct-props .ct-row.ct-rowc{display:flex}
+.cp-sec{margin:14px 0 2px;padding-bottom:6px;border-bottom:1px solid var(--line2);font:700 max(10px,calc(10*var(--u)))/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+.cp-ck{display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--txt);user-select:none;font-size:max(12.5px,calc(12.5*var(--u)));min-width:0}
+.cp-ck input{width:15px;height:15px;margin:0;flex:none;accent-color:var(--acc);cursor:pointer}
+.cp-cks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;width:100%}
+.cp-off{opacity:.38}
+.cp-off,.cp-off *{cursor:default!important}
+.cp-note{font-size:max(11.5px,calc(11.5*var(--u)));line-height:1.45;padding:6px 0}
+.cp-warn{color:var(--warn)}
+/* tombol warna: kotak warna di atas papan catur (transparansi terlihat); kosong = garis merah diagonal */
+.cp-cb{--c:transparent;display:inline-flex;width:30px;height:26px;padding:3px;flex:none;border:1px solid var(--line2);border-radius:2px;background:#0a0e15;cursor:pointer}
+.cp-cb i{display:block;flex:1;border-radius:1px;background:linear-gradient(var(--c),var(--c)),repeating-conic-gradient(#4a505c 0 25%,#1c2029 0 50%) 0 0/8px 8px}
+.cp-cb.none i{background:linear-gradient(135deg,transparent 44%,#f23645 44% 56%,transparent 56%),#0a0e15}
+.cp-cb:hover:not(:disabled),.cp-lb:hover:not(:disabled),.cp-tg:hover:not(:disabled){border-color:rgba(240,169,46,.55)}
+.cp-lb{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 7px;flex:none;border:1px solid var(--line2);border-radius:2px;background:#0a0e15;color:var(--txt);cursor:pointer}
+.cp-lb svg{width:34px;height:12px;display:block}
+.cp-lb b{font:500 max(11px,calc(11*var(--u)))/1 var(--mono);color:var(--mut)}
+.cp-lb .cv{font-size:9px;opacity:.55}
+.cp-lm{min-width:max(170px,calc(170*var(--u)))}
+.cp-lm .cp-lp{color:var(--txt)}
+.cp-lm .cp-lp svg{width:42px;height:12px;display:block}
+.cp-seg{display:inline-flex;flex:none;border:1px solid var(--line2);border-radius:2px;overflow:hidden;background:#0a0e15}
+.cp-seg button{display:inline-flex;align-items:center;justify-content:center;height:24px;min-width:30px;padding:0 9px;border:0;border-right:1px solid var(--line2);border-radius:0;background:none;
+  color:var(--mut);font:500 max(11.5px,calc(11.5*var(--u)))/1 var(--mono);cursor:pointer}
+.cp-seg button:last-child{border-right:0}
+.cp-seg button:hover:not(:disabled){color:var(--txt);background:rgba(255,255,255,.04)}
+.cp-seg button.on{color:var(--acc);background:rgba(240,169,46,.14)}
+.cp-seg svg{width:15px;height:15px;display:block}
+.ct-props select.cp-sel{height:26px;padding:0 6px;border-radius:2px;border:1px solid var(--line2);background:#0a0e15;color:var(--txt);font:500 max(11.5px,calc(11.5*var(--u)))/1 var(--mono)}
+.cp-tg{width:28px;height:26px;flex:none;border:1px solid var(--line2);border-radius:2px;background:#0a0e15;color:var(--mut);font:700 13px/1 var(--sans);cursor:pointer}
+.cp-tg.cp-it{font:italic 500 14px/1 Georgia,"Times New Roman",serif}
+.cp-tg.on{color:var(--acc);border-color:rgba(240,169,46,.6);background:rgba(240,169,46,.12)}
+.cp-rg{display:inline-flex;align-items:center;gap:8px}
+.cp-orng{width:130px;accent-color:var(--acc)}
+.cp-rv{min-width:36px;text-align:right;font:500 max(11px,calc(11*var(--u)))/1 var(--mono);color:var(--mut)}
+.ct-props .in.cp-num{width:120px;height:26px;border-radius:2px}
+.ct-props .in.bad{border-color:var(--dn)!important}
+.cp-taw{padding:8px 0 4px}
+.ct-props .ct-ta.cp-ta{border-radius:2px;min-height:96px}
+/* level Fibonacci: grid dua kolom seperti TradingView */
+.cp-lvg{gap:8px!important;padding:8px 0!important}
+.cp-lvs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px}
+.cp-lv{display:flex;align-items:center;gap:6px;min-width:0}
+.cp-lv input[type=checkbox]{width:15px;height:15px;margin:0;flex:none;accent-color:var(--acc)}
+.cp-lv.off .cp-lvv{opacity:.45}
+.ct-props .in.cp-lvv{flex:1;width:0;min-width:56px;height:26px;border-radius:2px;font-family:var(--mono)}
+.cp-x{width:22px;height:24px;flex:none;padding:0;border:0;background:none;color:var(--dim);font-size:16px;line-height:1;cursor:pointer}
+.cp-x:hover{color:var(--dn)}
+.cp-lva{display:flex;gap:6px}
+.ct-props .btn.sm{height:26px;padding:0 10px;border-radius:2px;font-size:max(11.5px,calc(11.5*var(--u)))}
+.cp-emo button{border-radius:2px}
+/* koordinat & visibilitas */
+.ct-props .ct-xy{gap:8px}
+.cp-in{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cp-in small{font:600 max(9.5px,calc(9.5*var(--u)))/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.ct-props .ct-xy .in{width:150px;height:28px;border-radius:2px;font-family:var(--mono)}
+.cp-vg .cp-tfs{gap:6px}
+.cp-tf{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border:1px solid var(--line2);border-radius:2px;cursor:pointer;font:500 max(11.5px,calc(11.5*var(--u)))/1 var(--mono)}
+.cp-tf input{margin:0;accent-color:var(--acc)}
+.cp-tf.cur{border-color:rgba(240,169,46,.6);color:var(--acc)}
+.cp-vq{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+/* pemilih warna melayang */
+.ca-menu.cp-pop{min-width:0;padding:10px;border-radius:2px}
+.cp-pal{display:grid;grid-template-columns:repeat(10,20px);gap:3px}
+.cp-sw{--c:#000;position:relative;width:20px;height:20px;padding:0;flex:none;border:1px solid rgba(255,255,255,.1);border-radius:1px;background:var(--c);cursor:pointer}
+.cp-sw:hover{border-color:#fff;z-index:1}
+.cp-sw.on{outline:2px solid var(--acc);outline-offset:1px;z-index:1}
+.cp-rec{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line2);max-width:227px}
+.cp-rl{width:100%;font:700 max(9px,calc(9*var(--u)))/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:3px}
+.cp-add{display:inline-flex;align-items:center;justify-content:center;overflow:hidden;background:#0a0e15;color:var(--mut);font:600 14px/1 var(--sans)}
+.cp-add input{position:absolute;inset:-8px;width:40px;height:40px;opacity:0;cursor:pointer}
+.cp-hexr{display:flex;align-items:center;gap:6px;margin-top:10px}
+.cp-prev{--c:#000;width:34px;height:26px;flex:none;border:1px solid var(--line2);border-radius:2px;background:linear-gradient(var(--c),var(--c)),repeating-conic-gradient(#4a505c 0 25%,#1c2029 0 50%) 0 0/8px 8px}
+.cp-hash{color:var(--dim);font:500 12px/1 var(--mono)}
+.in.cp-hex{width:96px;height:26px;border-radius:2px;font:500 12px/1 var(--mono);text-transform:uppercase}
+.in.cp-hex.bad{border-color:var(--dn)!important}
+.cp-op{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:max(11.5px,calc(11.5*var(--u)));color:var(--mut)}
+.cp-op .cp-orng{flex:1;width:auto}
+/* toolbar melayang: tombol warna & garis yang sama dengan dialog */
+.ca-flt .cp-cb{width:28px;height:26px}
+.ca-flt .cp-lb{height:26px;padding:0 6px}
+.ca-flt .cp-lb svg{width:26px}
+@media(max-width:560px){
+  .ct-props .cp-r{grid-template-columns:minmax(0,1fr)}
+  .cp-lvs,.cp-cks{grid-template-columns:minmax(0,1fr)}
+  .ct-props .ct-xy{flex-wrap:wrap}
+}
+
 /* ---------------------------------------------------------------- data: cadangan & template gambar (data.js) */
 .ca-pop.cd-hi{z-index:2450}                                   /* menu Template di atas dialog pengaturan gambar */
 .cd-menu{min-width:max(250px,calc(250*var(--u)))}

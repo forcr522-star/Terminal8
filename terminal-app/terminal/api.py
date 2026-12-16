@@ -409,6 +409,22 @@ async def squawk(since: float = 0, n: int = 80):
     return dict(items=news.squawk(since=float(since or 0), n=max(1, min(200, int(n or 80)))), now=time.time(), x=xfeed.status(), social=_social_status(), sources=fast)
 
 
+@endpoint("news/net", store=False, group="INTELLIGENCE")
+async def news_net(recent: int = 60):
+    """JARINGAN SUMBER BERITA: jumlah sumber per jenis & kelompok, kesehatan, laju pemeriksaan, latensi deteksi, Jetstream, dan
+    berita terbaru yang ditemukan jaringan (menu THINKING / panel sumber)."""
+    from .providers import newsnet
+    return newsnet.summary(recent=max(0, min(400, int(recent or 0))))
+
+
+@endpoint("news/net/sources", store=False, group="INTELLIGENCE")
+async def news_net_sources(kind: str = "", group: str = "", status: str = "", q: str = "", limit: int = 300, offset: int = 0):
+    """Daftar sumber jaringan berita beserta status masing-masing (filter jenis / kelompok / status / cari nama)."""
+    from .providers import newsnet
+    return newsnet.sources(kind=kind[:8], group=group[:6], status=status[:8], q=q[:80], limit=max(1, min(3000, int(limit or 300))),
+                           offset=max(0, int(offset or 0)))
+
+
 @endpoint("intel/catalysts", ttl=90, group="INTELLIGENCE", plan=_each())
 async def intel_catalysts():
     cats = await catalyst.build_async()
@@ -874,6 +890,14 @@ async def thinking_state():
     except Exception as exc:
         st["world"] = dict(error=type(exc).__name__)
     return st
+
+
+@endpoint("thinking/ops", store=False, group="THINKING")
+async def thinking_ops():
+    """Operasi terminal untuk menu THINKING: job latar yang berjalan, arus data server <-> sumber, pencatatan database,
+    kesehatan sumber, jaringan berita, klien stream, proses. Hanya membaca (admin & user, tanpa isi data/kunci)."""
+    from . import ops
+    return ops.snapshot()
 
 
 @endpoint("agent/world", store=False, group="THINKING")

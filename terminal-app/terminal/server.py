@@ -14,12 +14,12 @@ from fastapi.responses import JSONResponse, FileResponse, Response, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from starlette.datastructures import Headers
-from . import config, auth, store, llm, notify, notify_watch, threads, privacy, stream
+from . import config, auth, store, llm, notify, notify_watch, threads, privacy, stream, ops
 from . import http as H
 from . import snapshots as S
 from . import api  # noqa: F401  (mendaftarkan semua endpoint)
 from .api import state, ADMIN_ONLY
-from .providers import myfxbook, news, ais, xfeed, social, bsky_stream, cctv
+from .providers import myfxbook, news, ais, xfeed, social, bsky_stream, cctv, newsnet
 from .signals import control as sigctl, runner as sigrun, board as sigboard
 from .heatmap import control as hmctl, engine as hmengine, settings as hmset, alerts as hmalerts
 from .charts import routes as chart_routes, live as chart_live, db as chart_db, settings as chart_settings
@@ -42,12 +42,18 @@ def _public(p):
 
 
 async def _loop(fn, every, first=0):
+    name = fn.__name__.strip("_")
+    ops.job_wait(name, every, first)          # jadwal tercatat untuk menu THINKING (hanya informasi)
     await asyncio.sleep(first)
     while True:
+        j = ops.job_start(name, every)
         try:
             await fn()
-        except Exception:
+        except Exception as exc:
+            ops.job_end(j, exc)
             traceback.print_exc()
+        else:
+            ops.job_end(j)
         await asyncio.sleep(every)
 
 
@@ -156,6 +162,7 @@ async def lifespan(app):
     tasks.append(asyncio.create_task(notify_watch.release_loop()))   # jam rilis data ekonomi: angka diambil tiap 3 dtk
     tasks.append(asyncio.create_task(bsky_stream.run()))    # Bluesky Jetstream (WebSocket push): posting akun berita masuk ±1 dtk
     tasks.append(asyncio.create_task(social.run()))     # Walter Bloomberg GRATIS: Telegram (t.me/s) + Bluesky (API publik)
+    tasks.append(asyncio.create_task(newsnet.run()))    # JARINGAN SUMBER BERITA: 2000+ sumber gratis, jadwal adaptif per sumber (NEWS_NET=0 mematikan)
     tasks.append(asyncio.create_task(xfeed.run()))      # opsional berbayar: X API (aktif hanya bila X_BEARER_TOKEN / X_RSS_URLS diisi)
     tasks.append(asyncio.create_task(_retail_import()))
     tasks.append(asyncio.create_task(_chart_import()))      # CHART kosong (folder versi baru) -> data dari instalasi sebelumnya

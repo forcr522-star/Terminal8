@@ -7,6 +7,7 @@ os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ.setdefault("LLM_ENABLED", "1")
 os.environ["SIGNAL_RUNNER"] = "0"   # bot latar belakang dimatikan di tes (tes menjalankan runner secara langsung)
 os.environ["HEATMAP_COLLECTOR"] = "0"   # tanpa WebSocket Binance di tes (tes mengisi kolektor secara langsung)
+os.environ["NEWS_NET"] = "0"   # jaringan 2000+ sumber berita tidak berjalan di tes (tests/test_newsnet.py mengujinya langsung, tanpa internet)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 

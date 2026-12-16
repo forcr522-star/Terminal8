@@ -1,4 +1,5 @@
 import asyncio
+import collections
 import contextlib
 import contextvars
 import hashlib
@@ -20,6 +21,17 @@ _host_sems = {}
 _rev = {"n": 0}
 
 HOST_CONCURRENCY = 6
+# Pool koneksi klien bersama. pool=60: antre koneksi bebas bukan kesalahan sumber; pool lebih besar supaya satu sumber
+# lambat (koneksi tertahan 25 dtk) tidak menghabiskan koneksi untuk semua sumber lain.
+MAX_CONNECTIONS, MAX_KEEPALIVE, POOL_TIMEOUT = 100, 20, 60.0
+# Pemulihan pool: httpcore 1.0.x TIDAK mengembalikan slot pool bila TLS gagal SETELAH CONNECT lewat proxy HTTP
+# (HTTPS_PROXY kantor/VPS; terowongan diputus -> ConnectError). Slot bocor menumpuk sampai pool habis, lalu SEMUA
+# permintaan ke SEMUA host menunggu POOL_TIMEOUT dtk dan gagal PoolTimeout - selamanya (terukur, lihat
+# tests/test_http_pool.py). >= POOL_RESET_AFTER PoolTimeout dalam POOL_RESET_WINDOW dtk -> klien bersama diganti baru;
+# klien lama ditutup POOL_CLOSE_GRACE dtk kemudian (permintaan yang masih berjalan di klien lama dibiarkan selesai).
+POOL_RESET_AFTER, POOL_RESET_WINDOW, POOL_CLOSE_GRACE = 3, 300.0, 60.0     # jendela > 4x POOL_TIMEOUT: permintaan berurutan pun terhitung
+POOL = {"timeouts": 0, "resets": 0, "last_reset": None}
+_pool_to = []
 # Batas entri cache di memori. Tanpa batas, terminal yang berjalan berhari-hari (semua simbol x semua parameter)
 # menumpuk puluhan ribu entri dan memori terus naik. Entri tertua dibuang saat melewati batas; nilai ber-persist
 # tetap tersedia di SQLite sehingga pembuangan hanya memicu satu baca ulang.
@@ -65,14 +77,39 @@ def client():
     if _client is None:
         _client = httpx.AsyncClient(
             headers={"User-Agent": UA, "Accept": "application/json, text/csv, text/plain, */*;q=0.8", "Accept-Language": "en-US,en;q=0.9"},
-            # pool=60: antre koneksi bebas bukan kesalahan sumber; pool lebih besar supaya satu sumber lambat
-            # (koneksi tertahan 25 dtk) tidak menghabiskan koneksi untuk semua sumber lain.
-            timeout=httpx.Timeout(25.0, connect=10.0, pool=60.0),
+            timeout=httpx.Timeout(25.0, connect=10.0, pool=POOL_TIMEOUT),
             follow_redirects=True,
-            limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+            limits=httpx.Limits(max_connections=MAX_CONNECTIONS, max_keepalive_connections=MAX_KEEPALIVE),
         )
         _client_loop = loop
     return _client
+
+
+def _pool_timeout():
+    """Satu PoolTimeout (antrean pool klien SENDIRI penuh). Berulang -> pool dianggap bocor: klien bersama dibuat ulang.
+    Mengembalikan True bila klien baru saja diganti."""
+    global _client
+    now = time.time()
+    POOL["timeouts"] += 1
+    _pool_to[:] = [t for t in _pool_to if now - t < POOL_RESET_WINDOW] + [now]
+    if len(_pool_to) < POOL_RESET_AFTER or _client is None:
+        return False
+    old, _client = _client, None
+    _pool_to.clear()
+    POOL["resets"] += 1
+    POOL["last_reset"] = now
+
+    async def _close_later(c):
+        await asyncio.sleep(POOL_CLOSE_GRACE)
+        with contextlib.suppress(Exception):
+            await c.aclose()
+    try:
+        t = asyncio.get_running_loop().create_task(_close_later(old))
+        _bg.add(t)
+        t.add_done_callback(_bg.discard)
+    except RuntimeError:
+        pass
+    return True
 
 
 async def close():
@@ -257,7 +294,69 @@ def _key(url, params=None):
     return p.netloc + p.path + ("?" + q if q else "")
 
 
+# Jejak permintaan untuk menu THINKING (arus data server <-> sumber): host + path saja (TANPA query string, segmen panjang /
+# mirip token disamarkan), status, durasi, ukuran. Hanya dibaca untuk tampilan; tidak memengaruhi permintaan.
+RECENT = collections.deque(maxlen=160)
+OPS = {"req": 0, "ok": 0, "fail": 0, "bytes": 0, "inflight": 0}
+_REQ_T = collections.deque(maxlen=6000)
+
+
+def _safe_path(url):
+    p = urlparse(url)
+    segs = ["…" if (len(x) > 28 or ":" in x or sum(ch.isdigit() for ch in x) > 12) else x for x in p.path.split("/")]
+    path = "/".join(segs)
+    return p.netloc, (path if len(path) <= 64 else path[:63] + "…")
+
+
+def _note(url, r, t0, exc=None):
+    try:
+        host, path = _safe_path(url)
+        ms = int((time.perf_counter() - t0) * 1000)
+        if r is not None:
+            st = getattr(r, "status_code", None)
+            try:
+                nb = len(r.content or b"")
+            except Exception:
+                nb = 0
+            OPS["ok"] += 1
+        else:
+            st = _status(exc) or type(exc).__name__
+            nb = 0
+            OPS["fail"] += 1
+        OPS["req"] += 1
+        OPS["bytes"] += nb
+        now = time.time()
+        _REQ_T.append(now)
+        RECENT.append(dict(t=round(now, 3), host=host, path=path, st=st, ms=ms, kb=round(nb / 1024, 1)))
+    except Exception:
+        pass
+
+
+def ops():
+    """Ringkasan arus permintaan untuk menu THINKING."""
+    now = time.time()
+    return dict(OPS, req_min=sum(1 for t in _REQ_T if now - t <= 60), cache=len(_cache), rev=_rev["n"],
+                cooling=sum(1 for c in _cool.values() if c["until"] > now), throttled=sum(1 for u in _throttle.values() if u > now),
+                pool=dict(POOL), recent=list(RECENT)[-60:])
+
+
 async def fetch(url, params=None, headers=None, retries=2, method="GET", json=None, data=None, timeout=None, quiet=False, ok_status=()):
+    """GET/POST dengan retry (lihat _fetch) + jejak arus data untuk menu THINKING."""
+    t0 = time.perf_counter()
+    OPS["inflight"] += 1
+    try:
+        r = await _fetch(url, params=params, headers=headers, retries=retries, method=method, json=json, data=data, timeout=timeout,
+                         quiet=quiet, ok_status=ok_status)
+    except Exception as exc:
+        _note(url, None, t0, exc)
+        raise
+    finally:
+        OPS["inflight"] -= 1
+    _note(url, r, t0)
+    return r
+
+
+async def _fetch(url, params=None, headers=None, retries=2, method="GET", json=None, data=None, timeout=None, quiet=False, ok_status=()):
     """GET/POST dengan retry. quiet=True: kegagalan tidak dicatat sebagai masalah host (dipakai saat mencoba beberapa URL kandidat).
     ok_status: kode non-2xx yang tetap dianggap berhasil (mis. 304 untuk permintaan bersyarat ETag/If-Modified-Since)."""
     host = urlparse(url).netloc
@@ -306,6 +405,8 @@ async def fetch(url, params=None, headers=None, retries=2, method="GET", json=No
             return r
         except Exception as exc:
             last = exc
+            if isinstance(exc, httpx.PoolTimeout):
+                _pool_timeout()                      # pool sendiri penuh/bocor: bila berulang klien diganti (ulangan memakai klien baru)
             if _status(exc) in _PERMANENT:
                 break  # URL mati: retry tidak berguna
             if (_is_timeout(exc) or isinstance(exc, httpx.ConnectError)) and not _local_trouble(exc, t0):

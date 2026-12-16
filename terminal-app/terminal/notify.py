@@ -346,6 +346,8 @@ def on_news(items, now=None):
             continue
         if it.get("feed") == "CAL":                         # angka rilis kalender: notifikasinya sudah dikirim jenis 'calendar'
             continue
+        if it.get("quiet"):                                 # jaringan sumber luas (bukan tier-1): tampil seketika di feed, tanpa notifikasi
+            continue
         src = it.get("source", "")
         text = clean_headline(it["title"])
         if it.get("fast"):

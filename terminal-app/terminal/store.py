@@ -1,3 +1,5 @@
+import collections
+import re
 import sqlite3
 import threading
 import time
@@ -55,10 +57,51 @@ def conn():
     return _conn
 
 
+# Jejak penulisan untuk menu THINKING (prosedur pencatatan): operasi, tabel, kunci kv, jumlah baris, durasi. Hanya nama -
+# isi data tidak pernah dicatat. Tidak memengaruhi penulisan.
+WRITES = collections.deque(maxlen=160)
+WSTATS = {"n": 0, "rows": 0, "ms": 0.0}
+_W_T = collections.deque(maxlen=6000)
+_SQL_OP = re.compile(r"\s*(INSERT\s+OR\s+REPLACE\s+INTO|INSERT\s+OR\s+IGNORE\s+INTO|INSERT\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM|"
+                     r"CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS|CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS|CREATE\s+TABLE|CREATE\s+INDEX|DROP\s+TABLE\s+IF\s+EXISTS|"
+                     r"DROP\s+TABLE|ALTER\s+TABLE)\s+(\w+)", re.I)
+
+
+def _wnote(sql, rows, t0, params=None):
+    try:
+        m = _SQL_OP.match(sql or "")
+        w = m.group(1).upper().split() if m else [(sql or "?").strip().split(" ", 1)[0].upper()[:10]]
+        op = "REPLACE" if "REPLACE" in w else w[0]          # INSERT / REPLACE / UPDATE / DELETE / CREATE / DROP / ALTER
+        table = m.group(2) if m else "?"
+        key = params[0] if table == "kv" and params and isinstance(params[0], str) else None
+        ms = (time.perf_counter() - t0) * 1000
+        now = time.time()
+        WSTATS["n"] += 1
+        WSTATS["rows"] += rows
+        WSTATS["ms"] += ms
+        _W_T.append(now)
+        WRITES.append(dict(t=round(now, 3), op=op, table=table, key=key, rows=rows, ms=round(ms, 1)))
+    except Exception:
+        pass
+
+
+def writes():
+    """Ringkasan penulisan database untuk menu THINKING."""
+    now = time.time()
+    per = collections.Counter()
+    for w in WRITES:
+        if now - w["t"] <= 600:
+            per[w["table"] + (":" + w["key"] if w.get("key") else "")] += w["rows"]
+    return dict(WSTATS, ms=round(WSTATS["ms"]), per_min=sum(1 for t in _W_T if now - t <= 60), recent=list(WRITES)[-60:],
+                top=per.most_common(12))
+
+
 def execute(sql, params=()):
     with _lock:
+        t0 = time.perf_counter()
         cur = conn().execute(sql, params)
         conn().commit()
+        _wnote(sql, cur.rowcount if (cur.rowcount or 0) > 0 else 1, t0, params)
         return cur
 
 
@@ -66,8 +109,10 @@ def executemany(sql, rows):
     rows = rows if isinstance(rows, list) else list(rows)
     for i in range(0, max(1, len(rows)), WRITE_BATCH):
         with _lock:
+            t0 = time.perf_counter()
             conn().executemany(sql, rows[i:i + WRITE_BATCH])
             conn().commit()
+            _wnote(sql, len(rows[i:i + WRITE_BATCH]), t0)
 
 
 def _reader():

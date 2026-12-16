@@ -5,6 +5,8 @@ if os.environ.get("MOCK_KEYS"):       # uji dua peran: kunci admin "admin-test",
 else:
     os.environ.setdefault("DEV_NO_AUTH", "1")
 os.environ.setdefault("LLM_ENABLED", "0")
+# jaringan sumber berita: tiruan (tanpa internet) hanya bila MOCK_NEWSNET=1, supaya headline tiruan tidak mengganggu uji UI lain
+os.environ.setdefault("NEWS_NET", "1" if os.environ.get("MOCK_NEWSNET") else "0")
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "mock.db")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

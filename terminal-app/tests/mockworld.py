@@ -490,6 +490,7 @@ def install(monkeypatch):
     monkeypatch.setattr(livecam, "watch", livecam_watch)
     install_world_sources(monkeypatch)
     install_chart(monkeypatch)
+    install_newsnet(monkeypatch)
     H.clear_cache()
 
 
@@ -854,3 +855,54 @@ def install_chart(monkeypatch):
         monkeypatch.setattr(cls, "run", chart_feed_run)
     CS.reset()
     CH.reset()
+
+
+# ------------------------------------------------------------------ JARINGAN SUMBER BERITA tiruan (tanpa internet)
+NET_HEAD = ["{c} central bank holds rates steady, signals patience on inflation", "Oil prices climb as {c} supply outlook tightens",
+            "{c} inflation cools more than expected in latest reading", "Gold edges higher as dollar slips ahead of {c} data",
+            "{c} stocks rally as earnings beat estimates", "Shipping rates jump on {c} port congestion", "{c} PMI rises to six-month high",
+            "Bitcoin steadies as ETF inflows resume in {c}", "{c} government bond yields fall after weak jobs report",
+            "{c} imposes new tariffs on steel imports", "Copper hits record on {c} demand outlook", "{c} currency weakens against the dollar"]
+NET_PLACE = ["US", "Euro zone", "UK", "Japan", "China", "Germany", "India", "Indonesia", "Brazil", "Canada", "Australia", "Korea"]
+
+
+def install_newsnet(monkeypatch):
+    """Sumber jaringan tiruan: sebagian besar menjawab 304 (belum ada yang baru), sesekali headline baru yang 'baru saja'
+    dirilis (0,5-8 dtk lalu), kadang 404/429. Format RSS, Bing RSS, atau HTML t.me/s sesuai jenis sumber."""
+    import asyncio
+    import random
+    from email.utils import formatdate
+    from terminal.providers import newsnet
+    rnd = random.Random(11)
+    feeds = {}
+
+    def rss(items):
+        body = "".join(f"<item><title>{t}</title><link>https://example.org/{i}</link><pubDate>{formatdate(ts, usegmt=True)}</pubDate>"
+                       f"<description>{t}</description></item>" for i, (t, ts) in enumerate(items))
+        return f'<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>{body}</channel></rss>'.encode()
+
+    def tg(ch, items):
+        body = "".join(f'<div class="tgme_widget_message" data-post="{ch}/{i}"><div class="tgme_widget_message_text">{t}</div>'
+                       f'<a class="tgme_widget_message_date"><time datetime="{dt.datetime.fromtimestamp(ts, dt.timezone.utc).isoformat()}"></time></a></div>'
+                       for i, (t, ts) in enumerate(items))
+        return f"<html><body>{body}</body></html>".encode()
+
+    async def http_get(url, headers):
+        await asyncio.sleep(rnd.uniform(0.02, 0.2))
+        f = feeds.setdefault(url, dict(v=0, items=[]))
+        r = rnd.random()
+        if r < 0.004:
+            return 404, {}, b""
+        if r < 0.006:
+            return 429, {"retry-after": "60"}, b""
+        if f["items"] and r < 0.86 and headers.get("If-None-Match") == f'"{f["v"]}"':
+            return 304, {}, b""
+        if not f["items"] or r > 0.93:
+            now = time.time()
+            t = rnd.choice(NET_HEAD).format(c=rnd.choice(NET_PLACE)) + f" ({rnd.randint(100, 999)})"
+            f["items"] = ([(t, now - rnd.uniform(0.5, 8))] + f["items"])[:5]
+            f["v"] += 1
+        items = f["items"]
+        body = tg(url.rsplit("/", 1)[-1], items[::-1]) if "t.me/s/" in url else rss(items)
+        return 200, {"etag": f'"{f["v"]}"'}, body
+    monkeypatch.setattr(newsnet, "http_get", http_get)

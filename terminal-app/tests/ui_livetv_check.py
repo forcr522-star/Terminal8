@@ -83,7 +83,17 @@ with sync_playwright() as p:
       areas.forEach(e=>{const r=e.getBoundingClientRect();if(r.bottom>innerHeight+1||r.right>innerWidth+1||(e.classList.contains('panel')&&r.height<100))out.push([e.className,Math.round(r.bottom),Math.round(r.height)])});
       return {scroll:v.scrollHeight-v.clientHeight,n:areas.length,out}}""")
     check("dashboard FULLSCREEN: 12 area (bar + Live TV + globe + live feed + 8 panel) muat satu layar, tanpa scroll", fs["scroll"] <= 1 and fs["n"] == 12 and not fs["out"], fs)
-    check("tombol LAYAR PENUH (browser) tersedia", pg.locator(".dash-fsbtn").count() == 1 and "LAYAR PENUH" in pg.locator(".dash-fsbtn").inner_text())
+    # layar penuh: SATU tombol saja = ⛶ di bar atas, tepat di sebelah LOGOUT (fokus menu + layar penuh browser);
+    # tombol "LAYAR PENUH" kedua di bar notifikasi dashboard dihapus
+    fsb = J("""()=>{const b=document.getElementById('tb-fs'),lo=document.getElementById('logout'),r=b&&b.getBoundingClientRect();
+      return {dash:document.querySelectorAll('#view .dash-fsbtn').length+[...document.querySelectorAll('#view .dash-tools button')].filter(x=>/layar penuh/i.test(x.textContent+' '+x.title)).length,
+        top:!!b&&b.parentElement.id==='top',nextLo:!!b&&b.nextElementSibling===lo,vis:!!r&&r.width>0&&r.height>0&&r.right<=innerWidth&&r.top>=0}}""")
+    check("tombol layar penuh hanya di kanan atas dekat LOGOUT (tombol di dalam dashboard dihapus)", fsb["dash"] == 0 and fsb["top"] and fsb["nextLo"] and fsb["vis"], fsb)
+    pg.click("#tb-fs"); pg.wait_for_timeout(500)
+    fsm = J("()=>({on:document.body.classList.contains('fsm'),dash:!!document.querySelector('#view .dashfs'),bar:getComputedStyle(document.getElementById('fsbar')).display})")
+    pg.click("#fsbar .fsm-x"); pg.wait_for_timeout(500)
+    check("tombol ⛶ kanan atas: dashboard memenuhi layar, ✕ KELUAR kembali", fsm["on"] and fsm["dash"] and fsm["bar"] == "flex"
+          and not J("document.body.classList.contains('fsm')"), fsm)
     tiles = J("()=>[...document.querySelectorAll('.dash-top>.ltv:not(.lcam) .ltv-tile')].map(t=>({ch:t.dataset.ch,src:(t.querySelector('iframe')||{}).src||'',badge:(t.querySelector('.ltv-badge')||{}).textContent}))")
     check("desktop: 4 layar sekaligus (Bloomberg, Yahoo Finance, CNBC, CNBC Indonesia)", [t["ch"] for t in tiles] == ["bloomberg", "yahoo", "cnbc", "cnbcid"], tiles)
     check("layar live memakai ID siaran dari server", "BBGlive0001" in tiles[0]["src"] and "YAHlive0001" in tiles[1]["src"] and "CNIlive0001" in tiles[3]["src"], [t["src"][:60] for t in tiles])

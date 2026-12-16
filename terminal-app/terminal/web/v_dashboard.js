@@ -82,15 +82,8 @@ T.Views.dashboard=function(root){
   loadFng();T.every(1800e3,()=>loadFng(true));
   // PENTAGON PIZZA INDEX di bar atas (logo pizza + level + rasio; klik = penjelasan & detail) — v_pizza.js, dilepas saat pindah menu
   if(T.pizzaPill)T.pizzaPill();
-  // layar penuh browser (tanpa bilah alamat/tab): tombol di kanan bar notifikasi
-  const fsLabel=()=>document.fullscreenElement?'KELUAR LAYAR PENUH':'LAYAR PENUH';
-  const fsBtn=h('button',{class:'dash-fsbtn',title:'Tampilkan terminal memenuhi layar (sembunyikan bilah browser). Esc untuk keluar.',
-    onclick:()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}}});
-  const fsDraw=()=>{fsBtn.replaceChildren(h('span',{class:'ic',html:document.fullscreenElement?
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'}),fsLabel())};
-  fsDraw();document.addEventListener('fullscreenchange',fsDraw);T.timers.push(()=>document.removeEventListener('fullscreenchange',fsDraw));
-  if(!document.documentElement.requestFullscreen)fsBtn.style.display='none';
+  // layar penuh: hanya tombol ⛶ di bar atas (dekat LOGOUT, boot.js T.fullMode = fokus menu + layar penuh browser);
+  // tombol LAYAR PENUH kedua di bar notifikasi dashboard dihapus (dobel)
   // ---- LIVE di baris atas: LIVE NEWS TV · LIVE CAM (webcam publik zona HOTSPOT; AUTO pindah ke zona yang sedang
   // mengguncang pasar) · keduanya. Mode TV+CAM: LIVE NEWS TV TETAP 4 layar (2x2), LIVE CAM maks. 2 layar bertumpuk di
   // sampingnya (tinggi layar sama dengan TV). Disimpan per browser.
@@ -119,7 +112,7 @@ T.Views.dashboard=function(root){
     if(cam){if(m==='tv')cam._camPause(true);cam._camCap(capOf(m));if(m!=='tv')cam._camPause(false)}
     showLive();requestAnimationFrame(fitLive);
   }
-  const tools=h('div',{class:'dash-tools da-nb'},...(T.notifyBar?[T.notifyBar()]:[]),liveSeg,fsBtn);
+  const tools=h('div',{class:'dash-tools da-nb'},...(T.notifyBar?[T.notifyBar()]:[]),liveSeg);
   const top=h('div',{class:'dash-top'},tv,cam,P.mar.el,P.live.el);
   const bot=h('div',{class:'dash-bot'},P.mo.el,P.cot.el,P.ev.el,P.cat.el,P.cm.el,P.bond.el,P.gpr.el,P.reg.el);
   const fs=h('div',{class:'dashfs vfill'},tools,top,bot);

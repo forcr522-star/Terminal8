@@ -409,7 +409,9 @@ T.SystemMap=function(host,opt){
     M.nodes.forEach(n=>{
       if(n.k==='hub')return;
       let p=marks.get(n.col);if(!p){p=new Path2D();marks.set(n.col,p)}
-      if(n.k==='agent'||n.k==='user')p.arc(n.x+4,n.cy,4.2,0,Math.PI*2);else p.rect(n.x,n.cy-3.5,7,7);
+      // lingkaran = subpath sendiri (moveTo dulu): tanpa itu arc() menyambung garis dari penanda sebelumnya dan fill()
+      // mewarnai poligon antarsimpul (bidang pink di klaster AGEN)
+      if(n.k==='agent'||n.k==='user'){p.moveTo(n.x+8.2,n.cy);p.arc(n.x+4,n.cy,4.2,0,Math.PI*2)}else p.rect(n.x,n.cy-3.5,7,7);
       if(n.tw){let b=bars.get(n.col);if(!b){b=new Path2D();bars.set(n.col,b)}b.rect(n.x+12,n.cy-1.6,n.tw,3.2)}
     });
     M.marks=marks;M.bars=bars;
@@ -828,6 +830,13 @@ T.SystemMap=function(host,opt){
         for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){const p=a[i],q=a[j];if(p.x<q.x+q.w&&q.x<p.x+p.w&&Math.abs(p.cy-q.cy)<14)n++}return n},
       corridors:()=>{if(!M||!M.E)return [];const u={};M.R.forEach(w=>w&&w.forEach(q=>{if(q.m!=null){const k=q.m+'|'+q.ci;(u[k]||(u[k]={lane:q.m,ci:q.ci,span:Math.round(q.iv[1]-q.iv[0]),n:0})).n++}}));return Object.values(u)},
       clusterBoxes:()=>M?Object.values(M.cl).filter(k=>k.z).map(k=>({id:k.id,x:k.x,y:k.y,w:k.w,h:k.h})):[],
+      // titik uji di kotak klaster yang ikut "terisi" penanda simpul padahal jauh dari setiap simpul = isian bocor
+      // (mis. lingkaran agent tersambung garis jadi poligon). Harus 0.
+      markLeak:()=>{if(!M)return -1;const c=document.createElement('canvas').getContext('2d');let n=0;
+        Object.values(M.cl).forEach(k=>{if(!k.z)return;const ns=M.nodes.filter(q=>q.c===k.id&&q.k!=='hub'),p=ns.length&&M.marks.get(ns[0].col);if(!p)return;
+          for(let x=k.x;x<=k.x+k.w;x+=4)for(let y=k.y;y<=k.y+k.h;y+=4)
+            if(c.isPointInPath(p,x,y)&&!ns.some(q=>x>=q.x-2&&x<=q.x+10&&Math.abs(y-q.cy)<=6))n++});
+        return n},
       play:ev=>{(ev||[]).forEach(e=>playEvent(e));kick()},
     },
     destroy(){alive=false;if(raf)cancelAnimationFrame(raf);raf=0;base.remove();fx.remove();tip.remove();if(host.__sm===api)delete host.__sm},

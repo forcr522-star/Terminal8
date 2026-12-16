@@ -1,7 +1,7 @@
 """Uji UI menu THINKING: PETA SISTEM (kanvas, topologi nyata dari kode) + 7 panel operasi.
 
 1. Peta = topologi nyata /api/thinking/graph: SEMUA sumber berita jadi titik (= katalog), jumlah simpul & kabel sama dengan graf,
-   klaster tidak saling tumpang tindih, label simpul tidak bertumpuk, 6 agent + semua kabel lama agent tetap ada.
+   klaster tidak saling tumpang tindih, label simpul tidak bertumpuk, penanda simpul tidak bocor jadi bidang, 6 agent + semua kabel lama agent tetap ada.
 2. Arus dari kejadian NYATA (/api/thinking/flow): partikel memancar dari TITIK sumbernya sendiri, posisinya selalu di dalam peta
    (tidak diam di titik asal), dan habis setelah sampai bila tidak ada kejadian baru.
 3. Kontrol peta: + / − / ⟲, roda, geser, klik ganda = pas layar; tombol LAYAR PENUH (masuk & keluar, kanvas membesar);
@@ -112,6 +112,8 @@ with sync_playwright() as p:
     check("label simpul tidak bertumpuk", s["ov"] == 0, s["ov"])
     check("6 agent di peta", sorted(s["agents"]) == sorted(AGENTS), s["agents"])
     check("semua kabel lama agent tetap ada", all(x in s["cables"] for x in OLD_CABLES), [x for x in OLD_CABLES if x not in s["cables"]])
+    mk = pg.evaluate(f"{SM}.debug.markLeak()")
+    check("penanda simpul tidak membentuk bidang antarsimpul (bidang pink AGEN)", mk == 0, mk)
     check("lencana angka menunjuk simpul nyata (graph.alias)", {"run", "stream", "store", "user"} <= set(s["alias"]) and all(
         pg.evaluate(f"!!{SM}.debug.node({json.dumps(v)})") for v in s["alias"].values()), s["alias"])
     ADMIN_NAMES = dict(eps=[x for x in s["eps"] if "/" in x], tables=[x for x in s["tables"] if "_" in x], mods=[x for x in s["mods"] if "." in x],
@@ -273,6 +275,8 @@ with sync_playwright() as p:
         check("USER: peta utuh (titik, simpul, kabel sama dengan graf)", gu["i"]["dots"] == gu["src"] >= 2000 and gu["i"]["nodes"] == gu["nodes"]
               and gu["i"]["edges"] == gu["edges"], (gu["i"]["dots"], gu["i"]["nodes"], gu["i"]["edges"]))
         check("USER: semua simpul tetap berlabel (samaran)", gu["unlabeled"] == 0, gu["unlabeled"])
+        mku = pg.evaluate(f"{SM}.debug.markLeak()")
+        check("USER: penanda simpul tidak membentuk bidang antarsimpul", mku == 0, mku)
         check("USER: tanpa jalur modul / fungsi / keterangan kode", not set(gu["keys"]) & {"path", "fn", "m", "d", "note", "ttl"}, gu["keys"])
         check("USER: id simpul disamarkan", not gu["plain"], gu["plain"][:5])
         leak = [x for k in ("eps", "tables", "mods", "fns") for x in ADMIN_NAMES[k] if f'"{x}"' in gu["text"] or x in u["page"]]

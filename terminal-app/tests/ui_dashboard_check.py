@@ -51,8 +51,13 @@ with sync_playwright() as p:
     reqs = []
     pg.on("request", lambda r: reqs.append(r.url) if "/api/" in r.url else None)
     # dunia tiruan tidak punya kalender: respons dashboard diisi event campuran (HIGH / MODERATE / LOW) untuk menguji tombol
-    EVS = [dict(date=f"2026-12-0{i % 5 + 1} 13:30", country=c, event=f"Event {i} {imp}", impact=imp, forecast=None)
-           for i, (c, imp) in enumerate([("US", "LOW"), ("US", "HIGH"), ("EU", "MODERATE"), ("GB", "HIGH"), ("JP", "LOW"), ("US", "HIGH"), ("CA", "MODERATE")])]
+    # (judul panjang nyata + angka Fcst lebar: uji tabel muat selebar panel tanpa geser ke samping)
+    EVS = [dict(date=f"2026-12-0{i % 5 + 1} 13:30", country=c, event=ev, impact=imp, forecast=fc)
+           for i, (c, imp, ev, fc) in enumerate([("US", "LOW", "Michigan Consumer Sentiment Prelim", 52.1),
+                                                ("US", "HIGH", "Core Personal Consumption Expenditures Price Index MoM", 0.3),
+                                                ("EUR", "MODERATE", "German Ifo Business Climate", 88.4), ("GB", "HIGH", "UK Consumer Price Index YoY", 3.6),
+                                                ("JP", "LOW", "Tertiary Industry Activity MoM", None), ("USD", "HIGH", "Non-Farm Payrolls", 175000),
+                                                ("CA", "MODERATE", "Canada Employment Change", -15.2)])]
 
     def fake_dash(route):
         import json as _j
@@ -92,6 +97,28 @@ with sync_playwright() as p:
     check("HIGH saja: tombol aktif & tersimpan per browser", pg.locator(".ph-tog.on").count() == 1 and pg.evaluate("JSON.parse(localStorage.getItem('tm.dash.v1')).evHigh===true"))
     pg.click(".ph-tog"); pg.wait_for_timeout(300)
     check("HIGH saja dimatikan: semua dampak kembali", badges() == before)
+    # UPCOMING MACRO EVENTS selalu selebar panelnya (dulu tabel lebih lebar dari panel -> bisa digeser ke samping, Fcst/Impact
+    # terpotong). Panel >= 560 px = tabel 5 kolom; lebih sempit = 2 baris per rilis. Semua sel utuh di dalam panel, tidak bertumpuk.
+    EVFIT = """()=>{const pb=document.querySelector('.da-ev>.pb'),t=pb&&pb.querySelector('table.t');if(!t)return null;
+      const R=e=>e.getBoundingClientRect(),pr=R(pb),out=[],ovl=[];
+      t.querySelectorAll('tbody tr').forEach((tr,ri)=>{const cs=[...tr.children],rs=cs.map(R);if(cs.length!==5)out.push(ri+':n'+cs.length);
+        cs.forEach((c,i)=>{const r=rs[i];if(!r.width||r.left<pr.left-1||r.right>pr.right+1||c.scrollWidth>c.clientWidth+1)out.push(ri+':'+i+':'+c.textContent.slice(0,14))});
+        for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++){const a=rs[i],b=rs[j];
+          if(a.left<b.right-.5&&b.left<a.right-.5&&a.top<b.bottom-.5&&b.top<a.bottom-.5)ovl.push(ri+':'+i+'x'+j)}});
+      const th=[...t.querySelectorAll('thead th')].filter(x=>x.getBoundingClientRect().width).map(x=>[x.textContent,x.scrollWidth<=x.clientWidth+1]);
+      return {w:pb.clientWidth,sw:pb.scrollWidth,rows:t.querySelectorAll('tbody tr').length,mode:getComputedStyle(t.querySelector('tbody tr')).display,
+        th,out,ovl,txt:t.querySelector('tbody tr:nth-child(2)').innerText.replace(/\\n/g,' | ')}}"""
+    for (vw, vh) in [(1600, 950), (1920, 1080), (2560, 1440), (1536, 864), (1366, 768), (1280, 720), (1024, 768), (768, 1024), (390, 844)]:
+        pg.set_viewport_size({"width": vw, "height": vh}); pg.wait_for_timeout(700)
+        f = pg.evaluate(EVFIT)
+        wide = bool(f) and f["w"] >= 560
+        check(f"UPCOMING MACRO EVENTS {vw}x{vh}: muat selebar panel tanpa geser, 5 kolom utuh & tidak bertumpuk ({'tabel' if wide else '2 baris'})",
+              bool(f) and f["sw"] <= f["w"] and f["rows"] == 7 and not f["out"] and not f["ovl"]
+              and (f["mode"] == "table-row" and len(f["th"]) == 5 and all(ok_ for _, ok_ in f["th"]) if wide else f["mode"] == "grid")
+              and all(k in f["txt"] for k in ("Core Personal Consumption Expenditures Price Index MoM", "US", "2026-12-02 13:30", "0.3", "HIGH")), f)
+        if (vw, vh) in ((1920, 1080), (1366, 768)):
+            pg.locator(".da-ev").screenshot(path=os.path.join(OUT, f"dashboard_events_{vw}x{vh}.png"))
+    pg.set_viewport_size({"width": 1600, "height": 950}); pg.wait_for_timeout(800)
 
     # Macro Regime per negara
     check("regime: 10 tombol negara", pg.locator(".reg-pick button").count() == 10)

@@ -385,7 +385,7 @@ T.geoGlobe=function(box,opts={}){
 //      mode GOD EYES pertama kali dibuka. Berkas Cesium ada di folder bernomor versi (cache permanen, tanpa ?v=).
 const CESIUM='vendor/cesium-1.148.1/';
 const GE_CSS=[CESIUM+'Widgets/CesiumWidget/CesiumWidget.css','godeye/godeye.css'];
-const GE_JS=[CESIUM+'Cesium.js','godeye/core.js','godeye/feeds.js','godeye/osm.js'];
+const GE_JS=[CESIUM+'Cesium.js','godeye/core.js','godeye/feeds.js'];
 const geLoaded=new Set();
 let GEP=null;
 T.loadGodEye=()=>GEP||(GEP=new Promise((ok,no)=>{
@@ -403,8 +403,8 @@ T.loadGodEye=()=>GEP||(GEP=new Promise((ok,no)=>{
 T.Views.geo=function(root){
   // GEOPOLITICAL RISK · dua mode (alamat sendiri, bisa dimuat ulang / dibagikan):
   //   #geo/eye  GOD EYES    : globe 3D nyata (godeye/*.js): peta dunia TANPA warna risiko -> citra satelit saat diperbesar ->
-  //                           gedung 3D (fotorealistik bila token Cesium ion gratis diisi); pesawat & kapal realtime, CCTV live
-  //                           menempel di peta per area/jalan, bencana, radar hujan, MODE JALAN setinggi mata
+  //                           zoom terdekat (±250 m) = peta datar seperti Google Maps + CCTV, tanpa objek 3D; pesawat & kapal
+  //                           realtime, CCTV live menempel di peta per area/jalan, bencana, radar hujan
   //   #geo/risk GLOBAL RISK : SEMUA layer globe lama (Risk · Maritime · Airplane · Cyber) digabung dalam satu globe + feed gabungan
   //   Panel LIVE CAM lama di menu ini dihapus: CCTV kini tampil langsung di peta GOD EYES (menu LIVE tetap ada).
   const MD=T.mem('geo.mode',{m:'eye'});
@@ -423,7 +423,7 @@ T.Views.geo=function(root){
   T.timers.push(()=>{document.removeEventListener('fullscreenchange',onFS);try{if(document.fullscreenElement===body)document.exitFullscreen()}catch(e){}});
   const tab=(m,label,title,ic)=>h('button',{type:'button',role:'tab','aria-selected':String(m===mode),class:'geo-mb'+(m===mode?' on':''),'data-m':m,title,onclick:()=>go(m),html:ic+'<span>'+label+'</span>'});
   body.append(h('div',{class:'geo-modes',role:'tablist','aria-label':'Mode globe'},
-    tab('eye','GOD EYES','Globe 3D nyata: citra satelit, gedung 3D, pesawat & kapal realtime, CCTV live di peta',SVG('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/>')),
+    tab('eye','GOD EYES','Globe 3D nyata: citra satelit, pesawat & kapal realtime, CCTV live di peta',SVG('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/>')),
     tab('risk','GLOBAL RISK','Globe risiko gabungan: risiko negara, maritim, udara militer & siber dalam satu globe',SVG('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>')),
     h('span',{class:'geo-mh'},mode==='eye'?'globe 3D nyata · citra satelit · pesawat · kapal · CCTV live':'risk · maritime · airplane · cyber — digabung dalam satu globe'),
     fsB));

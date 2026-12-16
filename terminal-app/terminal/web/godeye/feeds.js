@@ -122,9 +122,9 @@ GE.feeds.push({id:'air',
           if(m>0.01)ctx.camera.position=Cesium.Cartesian3.add(ctx.camera.position,d,new Cesium.Cartesian3())}
         S.fpos=Cesium.Cartesian3.clone(pos)}
     });
-    // IKUTI berakhir saat inspektur ditutup / objek lain dipilih / pindah lokasi (cari, terbang, MODE JALAN)
+    // IKUTI berakhir saat inspektur ditutup / objek lain dipilih / pindah lokasi (cari, terbang)
     function unfollow(){S.follow=null;S.fpos=null;const b=document.querySelector('.ge-insp .ge-air .ge-btn.on');if(b){b.classList.remove('on');b.textContent='◎ IKUTI'}}
-    ctx.on('fly',unfollow);ctx.on('street',on=>{if(on)unfollow()});
+    ctx.on('fly',unfollow);
     const lon180=d=>d>180?d-360:d<-180?d+360:d;
     // jejak pesawat terpilih (posisi yang dilaporkan sejak dipantau)
     function trail(p){if(S.trail){S.pl.remove(S.trail);S.trail=null}

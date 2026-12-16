@@ -1,5 +1,5 @@
 /* =====================================================================================================================
-   GOD EYES · HUD di atas globe 3D (godeye/core.js, feeds.js, osm.js)
+   GOD EYES · HUD di atas globe 3D (godeye/core.js, feeds.js)
    gaya "konsol operasi": sudut tajam (tanpa radius), garis tipis, braket sudut, huruf mono, panel gelap tembus pandang
    ===================================================================================================================== */
 .ge-box{--ge-c:#46d9ff;--ge-a:#f0a92e;--ge-l:rgba(70,217,255,.26);--ge-l2:rgba(70,217,255,.5);--ge-bg:rgba(3,7,12,.82);--ge-bg2:rgba(6,12,20,.92);
@@ -9,8 +9,6 @@
 .ge-box [hidden]{display:none!important}
 .ge-stage,.ge-stage .cesium-widget,.ge-stage .cesium-widget canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ge-stage .cesium-widget canvas{outline:none;touch-action:none}
-.ge-box.ge-walk .ge-stage canvas{cursor:grab}
-.ge-box.ge-walk .ge-stage canvas:active{cursor:grabbing}
 
 /* ---------- lapisan HUD */
 .ge-hud{position:absolute;inset:0;pointer-events:none;z-index:5}
@@ -127,13 +125,9 @@
     linear-gradient(rgba(70,217,255,.6),rgba(70,217,255,.6)) 100% 0/7px 1px no-repeat,linear-gradient(rgba(70,217,255,.6),rgba(70,217,255,.6)) 100% 0/1px 7px no-repeat,
     linear-gradient(rgba(70,217,255,.6),rgba(70,217,255,.6)) 0 100%/7px 1px no-repeat,linear-gradient(rgba(70,217,255,.6),rgba(70,217,255,.6)) 0 100%/1px 7px no-repeat,
     linear-gradient(rgba(70,217,255,.6),rgba(70,217,255,.6)) 100% 100%/7px 1px no-repeat,linear-gradient(rgba(70,217,255,.6),rgba(70,217,255,.6)) 100% 100%/1px 7px no-repeat}
-.ge-walk .ge-cross{width:6px;height:6px;margin:-3px 0 0 -3px;background:rgba(255,255,255,.75);opacity:.8}
-.ge-walk .ge-cross::before{display:none}
 
 /* HUD diringkas: hanya alat, jam & koordinat */
 .ge-hud.min .ge-left,.ge-hud.min .ge-search,.ge-hud.min .ge-sub{display:none}
-/* MODE JALAN: panel kiri & pencarian disembunyikan (pandangan bebas), status jalan tampil di bawah */
-.ge-walk .ge-left,.ge-walk .ge-search{display:none}
 
 /* tooltip */
 .ge-tip{position:absolute;z-index:8;pointer-events:none;max-width:280px;padding:7px 9px;background:rgba(2,6,11,.94);border:1px solid var(--ge-l2);color:var(--ge-t);font:11px/1.4 var(--ge-f);
@@ -182,9 +176,3 @@
 }
 @media (max-height:560px){.ge-left{max-height:calc(100% - 96px)}.ge-insp{max-height:calc(100% - 40px)}}
 @media (prefers-reduced-motion:reduce){.ge-logo i::after,.ge-th i,.ge-rec,.ge-load i::after{animation:none}}
-/* petunjuk MODE JALAN */
-.ge-wh{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:0;background:var(--ge-bg);border:1px solid var(--ge-l2);
-  pointer-events:none!important;max-width:calc(100% - 120px)}
-.ge-wh b{padding:6px 10px;background:var(--ge-c);color:#021018;font:700 10px/1 var(--ge-h);letter-spacing:.2em}
-.ge-wh span{padding:6px 10px;color:var(--ge-m);font-size:10px;letter-spacing:.04em;border-left:1px solid rgba(70,217,255,.14);white-space:nowrap}
-@media (max-width:860px){.ge-wh{bottom:44px;max-width:calc(100% - 70px)}.ge-wh span:nth-child(n+5){display:none}}

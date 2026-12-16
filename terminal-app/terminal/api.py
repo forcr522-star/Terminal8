@@ -627,10 +627,11 @@ async def geo_flights(lat: float, lon: float, r: float = 100):
 
 @endpoint("geo/godeye", store=False, group="GEOPOLITICAL")
 async def geo_godeye():
-    """Konfigurasi GOD EYES. Token Cesium ion bersifat publik untuk browser (buat token khusus ber-scope assets:read);
-    kosong = mode tanpa key (citra Esri, gedung OpenStreetMap, relief Terrain Tiles AWS)."""
+    """Konfigurasi GOD EYES. Token Cesium ion bersifat publik untuk browser (buat token khusus ber-scope assets:read) dan
+    hanya dipakai untuk relief (Cesium World Terrain); kosong = relief Terrain Tiles AWS. Gedung 3D tidak dipakai lagi
+    (zoom terdekat = peta datar + CCTV): ubin gedung membuat halaman macet saat diperbesar."""
     tok = config.CESIUM_ION_TOKEN
-    return dict(ion=tok or None, photoreal=bool(tok), terrain="ion" if tok else "terrarium", ts=int(time.time()))
+    return dict(ion=tok or None, terrain="ion" if tok else "terrarium", ts=int(time.time()))
 
 
 @endpoint("geo/advisory", ttl=3 * 3600, group="GEOPOLITICAL", plan=_each())

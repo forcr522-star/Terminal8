@@ -2,17 +2,17 @@
 // GOD EYES (menu GEOPOLITICAL RISK) · inti: globe 3D CesiumJS (lokal, Apache-2.0) + HUD
 //   - jauh  : peta dunia gelap TANPA warna risiko (Esri Dark Gray) + label negara/kota
 //   - dekat : citra satelit nyata (Esri World Imagery) memudar masuk otomatis saat diperbesar (mode peta AUTO)
-//   - lebih dekat: gedung 3D. Dengan token GRATIS Cesium ion (CESIUM_ION_TOKEN) = Google Photorealistic 3D Tiles
-//     (seperti Street View, tanpa UI Street View); tanpa token = gedung OpenStreetMap diekstrusi (godeye/osm.js)
+//   - paling dekat: peta datar seperti Google Maps (citra satelit / peta jalan) + CCTV, TANPA objek 3D. Gedung 3D
+//     (Google Photorealistic lewat Cesium ion & gedung OpenStreetMap) dan MODE JALAN dihapus: memuat ribuan ubin gedung
+//     saat diperbesar membuat halaman macet ("Page Unresponsive") di PC maupun ponsel. Zoom terdekat = MIN_ALT.
 //   - relief: Terrain Tiles AWS (terrarium, gratis tanpa key) atau Cesium World Terrain (bila ada token)
 //   - data realtime (godeye/feeds.js): pesawat, kapal, CCTV live di peta, gempa, bencana, radar hujan
-//   - MODE JALAN: kamera setinggi mata di jalan; seret = lihat sekeliling, W/A/S/D = berjalan, Esc = keluar
-//   T.GE.mount(box,{mem, at:{lon,lat,h,pitch}, onRisk(view), fsEl}) -> {destroy, flyTo(lon,lat,heightM), view(), select, street}
+//   T.GE.mount(box,{mem, at:{lon,lat,h,pitch}, onRisk(view), fsEl}) -> {destroy, flyTo(lon,lat,heightM), view(), select}
 // =====================================================================================================================
 (function(){
 const h=T.h;
 const GE=T.GE=T.GE||{};
-GE.feeds=GE.feeds||[];                       // modul data mendaftar di sini (feeds.js, osm.js)
+GE.feeds=GE.feeds||[];                       // modul data mendaftar di sini (feeds.js)
 const ESRI='https://services.arcgisonline.com/ArcGIS/rest/services/';
 const MAPS={
   img:{url:ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',max:19,credit:'Citra satelit © Esri, Maxar, Earthstar Geographics, GIS User Community'},
@@ -22,16 +22,13 @@ const MAPS={
   roads:{url:ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',max:19},
 };
 const TERRARIUM='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-const PHOTOREAL_ION=2275207;                 // aset ion: Google Photorealistic 3D Tiles
 const FADE_HI=7.0e6,FADE_LO=1.8e6;           // ketinggian kamera (m): peta gelap -> citra satelit (mode AUTO)
-const PHOTO_H=45e3;                          // di bawah ini gedung fotorealistik (globe disembunyikan)
-const EYE=2.4;                               // tinggi mata MODE JALAN (m di atas tanah; mobil Street View ±2,5 m)
+const MIN_ALT=250;                           // zoom terdekat (m dari permukaan) ≈ level jalan Google Maps (lebar pandang ±290 m)
 const D2R=Math.PI/180;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-// ikon/label/titik di dekat kamera (<= 1.500 km) selalu tampil di atas relief & gedung; yang lebih jauh tetap diuji kedalaman
+// ikon/label/titik di dekat kamera (<= 1.500 km) selalu tampil di atas relief; yang lebih jauh tetap diuji kedalaman
 // sehingga objek di BALIK BUMI tersembunyi (Number.POSITIVE_INFINITY membuat pesawat di sisi lain bumi ikut tergambar & bisa diklik)
 GE.NODEPTH=1.5e6;
-GE.NODEPTH_WALK=300;            // MODE JALAN: hanya objek < 300 m yang menembus; pesawat/kapal jauh tertutup gedung & relief
 GE.fmtAlt=m=>m==null?'—':m>=100000?T.fmt(m/1000,0)+' km':m>=10000?T.fmt(m/1000,1)+' km':T.fmt(m,0)+' m';
 
 // ---------------------------------------------------------------- ikon (kanvas) dipakai bersama semua layer
@@ -69,12 +66,6 @@ function terrTile(z,x,y){
   return p;
 }
 GE.terrTile=terrTile;
-// tinggi tanah (m) dari ubin terrarium z (WebMercator) — dipakai alas gedung OSM agar sama dengan permukaan relief
-GE.groundAt=async(lon,lat,z)=>{
-  const n=2**z,xf=(lon+180)/360*n,s=Math.sin(lat*D2R),yf=(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n;
-  const x=Math.floor(xf),y=Math.floor(yf);const t=await terrTile(z,x,y);
-  const px=clamp(Math.floor((xf-x)*256),0,255),py=clamp(Math.floor((yf-y)*256),0,255);return t[py*256+px];
-};
 function terrariumProvider(Cesium){
   const N=65;
   return new Cesium.CustomHeightmapTerrainProvider({width:N,height:N,tilingScheme:new Cesium.WebMercatorTilingScheme(),
@@ -106,7 +97,7 @@ GE.mount=function(box,opts={}){
   const Cesium=window.Cesium;
   const gen=T.gen;let dead=false;
   const alive=()=>!dead&&gen===T.gen&&box.isConnected;
-  const M=T.mem(opts.mem||'geo.eye',{map:'auto',terrain:true,b3d:true,night:false,roads:false,hud:true,lay:{}});
+  const M=T.mem(opts.mem||'geo.eye',{map:'auto',terrain:true,night:false,roads:false,hud:true,lay:{}});
   const intervals=[],cleanups=[];
   const every=(ms,fn)=>{const id=setInterval(()=>{if(!alive())return;if(document.hidden)return;try{fn()}catch(e){console.error(e)}},ms);intervals.push(id);return id};
 
@@ -141,7 +132,7 @@ GE.mount=function(box,opts={}){
   scene.fog.enabled=true;scene.fog.density=1.6e-4;
   if(scene.sun)scene.sun.show=true;if(scene.moon)scene.moon.show=false;
   scene.highDynamicRange=false;
-  ctrl.minimumZoomDistance=1.5;ctrl.maximumZoomDistance=4.2e7;
+  ctrl.minimumZoomDistance=MIN_ALT;ctrl.maximumZoomDistance=4.2e7;
   ctrl.enableCollisionDetection=true;
   W.clock.currentTime=Cesium.JulianDate.now();W.clock.shouldAnimate=true;
   W.clock.clockStep=Cesium.ClockStep.SYSTEM_CLOCK;
@@ -157,7 +148,6 @@ GE.mount=function(box,opts={}){
   function mapBlend(){
     const hgt=camera.positionCartographic.height;
     let a=M.map==='img'?1:M.map==='dark'?0:clamp((FADE_HI-hgt)/(FADE_HI-FADE_LO),0,1);
-    if(photoOn)a=1;
     lyImg.alpha=a;lyImg.show=a>0.01;
     lyDark.show=a<0.99;
     lyDarkRef.alpha=1-a;lyDarkRef.show=a<0.95;
@@ -168,8 +158,8 @@ GE.mount=function(box,opts={}){
   }
 
   // ---- relief
-  let ionOK=false,photo=null,photoOn=false,photoTried=false;
-  const cfg={ion:null,photoreal:false,terrain:'terrarium'};
+  let ionOK=false;
+  const cfg={ion:null,terrain:'terrarium'};
   function setTerrain(){
     try{
       if(!M.terrain){W.terrainProvider=new Cesium.EllipsoidTerrainProvider();return}
@@ -177,28 +167,10 @@ GE.mount=function(box,opts={}){
       W.terrainProvider=terrariumProvider(Cesium);
     }catch(e){console.warn('terrain',e)}
   }
-  // ---- gedung 3D fotorealistik (Google via Cesium ion) — hanya bila token gratis tersedia
-  async function ensurePhoto(){
-    if(photo||photoTried||!ionOK)return photo;photoTried=true;
-    try{
-      photo=await Cesium.Cesium3DTileset.fromIonAssetId(PHOTOREAL_ION,{maximumScreenSpaceError:16,skipLevelOfDetail:true,dynamicScreenSpaceError:true,
-        foveatedScreenSpaceError:true,cacheBytes:512*1024*1024,maximumCacheOverflowBytes:256*1024*1024,showCreditsOnScreen:true,enableCollision:true});
-      if(!alive()){try{photo.destroy()}catch(e){}photo=null;return null}
-      photo.show=false;scene.primitives.add(photo);
-      photo.tileFailed.addEventListener(()=>{});
-    }catch(e){console.warn('photoreal',e);photo=null;setStat('3d','GEDUNG FOTOREALISTIK GAGAL DIMUAT · token ion?')}
-    return photo;
-  }
-  function photoUpdate(agl){
-    const want=ionOK&&M.b3d&&agl<PHOTO_H;
-    if(want&&!photo){ensurePhoto().then(()=>{if(alive())photoUpdate(viewAGL())});return}
-    if(!photo)return;
-    if(want!==photoOn){photoOn=want;photo.show=want;globe.show=!want;mapBlend();emit('photo',want);rr()}
-  }
 
   // ---- HUD
   const SVG=p=>`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
-  const IC={home:SVG('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>'),north:SVG('<path d="M12 3l5 17-5-4-5 4z"/>'),street:SVG('<circle cx="12" cy="5" r="2.2"/><path d="M12 8v6M8 22l4-8 4 8M7 11l5-2 5 2"/>'),
+  const IC={home:SVG('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>'),north:SVG('<path d="M12 3l5 17-5-4-5 4z"/>'),
     plus:SVG('<path d="M12 5v14M5 12h14"/>'),minus:SVG('<path d="M5 12h14"/>'),tilt:SVG('<path d="M3 18h18M6 18l6-12 6 12"/>'),full:SVG('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
     hud:SVG('<rect x="3" y="4" width="18" height="16"/><path d="M9 4v16"/>'),risk:SVG('<circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/>')};
   const statBox=h('div',{class:'ge-stat'});
@@ -215,11 +187,9 @@ GE.mount=function(box,opts={}){
   const opt=(key,label,title,fn)=>{const b=h('button',{type:'button',class:'ge-opt','data-k':key,title,onclick:()=>{M[key]=!M[key];paint();fn&&fn(M[key]);rr()}},label);const paint=()=>b.classList.toggle('on',!!M[key]);paint();return b};
   const optBox=h('div',{class:'ge-opts'},
     opt('terrain','RELIEF 3D','Relief permukaan bumi (gunung, lembah) — Terrain Tiles AWS gratis / Cesium World Terrain',()=>setTerrain()),
-    opt('b3d','GEDUNG 3D','Gedung 3D saat diperbesar ('+(T.role==='admin'?'fotorealistik dengan token Cesium ion gratis; tanpa token: gedung OpenStreetMap':'fotorealistik bila tersedia; selain itu gedung OpenStreetMap')+')',()=>{photoUpdate(viewAGL());emit('b3d',M.b3d)}),
     opt('roads','JALAN','Garis & nama jalan di atas citra',()=>mapBlend()),
     opt('night','SIANG/MALAM','Sisi malam bumi digelapkan menurut posisi matahari sekarang',()=>mapBlend()));
   const btn=(ic,title,fn,cls)=>h('button',{type:'button',class:'ge-b'+(cls?' '+cls:''),title,'aria-label':title,html:ic,onclick:e=>{e.stopPropagation();fn()}});
-  const streetB=btn(IC.street,'MODE JALAN — kamera setinggi mata di jalan (seret = lihat sekeliling, W/A/S/D = jalan, Esc = keluar)',()=>street.on?street.exit():street.enter(),'ge-street');
   // layar penuh sungguhan (Fullscreen API) untuk wadah GOD EYES (opts.fsEl: wadah yang ikut layar penuh, mis. bar mode)
   const fsEl=opts.fsEl||box;
   const fsB=btn(IC.full,'Layar penuh (Esc = keluar)',()=>{try{if(document.fullscreenElement)document.exitFullscreen();else if(fsEl.requestFullscreen)fsEl.requestFullscreen().catch(()=>{})}catch(e){}});
@@ -228,16 +198,15 @@ GE.mount=function(box,opts={}){
   cleanups.push(()=>{document.removeEventListener('fullscreenchange',onFS);try{if(document.fullscreenElement===fsEl)document.exitFullscreen()}catch(e){}});
   const tools=h('div',{class:'ge-tools'},
     btn(IC.plus,'Perbesar',()=>zoom(0.5)),btn(IC.minus,'Perkecil',()=>zoom(2)),btn(IC.tilt,'Miringkan / tegakkan kamera',()=>tilt()),
-    btn(IC.north,'Hadap utara',()=>north()),btn(IC.home,'Seluruh bumi',()=>home()),streetB,
+    btn(IC.north,'Hadap utara',()=>north()),btn(IC.home,'Seluruh bumi',()=>home()),
     opts.onRisk?btn(IC.risk,'Lihat area ini di GLOBAL RISK (globe risiko gabungan)',()=>opts.onRisk(view())):null,
     fsB,btn(IC.hud,'Sembunyikan / tampilkan panel',()=>{const k=hudK();M[k]=!M[k];hud.classList.toggle('min',!M[k])}));
-  const walkHint=h('div',{class:'ge-wh',hidden:true},h('b',null,'MODE JALAN'),h('span',null,'seret = lihat sekeliling'),h('span',null,'W A S D / panah = jalan'),h('span',null,'Shift = lari · Q/E = turun/naik'),h('span',null,'klik 2× = pindah ke titik'),h('span',null,'Esc = keluar'));
   const head=h('div',{class:'ge-head'},h('span',{class:'ge-logo'},h('i'),'GOD EYES'),h('span',{class:'ge-sub'},'GLOBE 3D · CITRA NYATA · DATA REALTIME'),clock);
   const left=h('div',{class:'ge-left ge-pane'},
     h('div',{class:'ge-ph'},'LAYER'),layerList,
     h('div',{class:'ge-ph'},'PETA'),mapSeg,optBox,
     h('div',{class:'ge-ph'},'STATUS'),statBox);
-  hud.append(head,h('div',{class:'ge-search'},srch,sres),left,insp,h('div',{class:'ge-bl'},coord),tools,h('div',{class:'ge-cross'}),walkHint);
+  hud.append(head,h('div',{class:'ge-search'},srch,sres),left,insp,h('div',{class:'ge-bl'},coord),tools,h('div',{class:'ge-cross'}));
 
   // ---- kamera
   const view=()=>{                                       // pusat layar di permukaan bumi + jari-jari area terlihat (km)
@@ -257,15 +226,14 @@ GE.mount=function(box,opts={}){
   // flyTo(lon,lat,ketinggian,{pitch,heading,duration}): titik (lon,lat) berada di TENGAH layar; ketinggian = jarak tegak kamera
   // di atas titik itu (kamera miring ditempatkan di selatan titik, bukan tepat di atasnya)
   function flyTo(lon,lat,height,o={}){
-    if(street.on)street.exit(true);
     emit('fly',lon,lat);
     const pitch=(o.pitch==null?-90:o.pitch)*D2R,heading=(o.heading||0)*D2R,dur=o.duration==null?2.2:o.duration;
     if(pitch<-89.5*D2R){camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,height),orientation:{heading,pitch,roll:0},duration:dur});return}
     const target=Cesium.Cartesian3.fromDegrees(lon,lat,surfH(lon,lat));
     camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,0),{offset:new Cesium.HeadingPitchRange(heading,pitch,height/Math.max(0.17,Math.sin(-pitch))),duration:dur});
   }
-  function zoom(f){if(street.on){street.move(f<1?40:-40,0);return}
-    const c=camera.positionCartographic;const d=Math.max(30,viewAGL());camera.zoomIn(f<1?d*0.5:0);if(f>1)camera.zoomOut(d);rr()}
+  function zoom(f){                                      // tombol +/-: camera.zoomIn tidak dibatasi pengendali -> batasi ke MIN_ALT
+    const d=viewAGL();if(f<1){const amt=Math.min(d*0.5,d-MIN_ALT);if(amt>1)camera.zoomIn(amt)}else camera.zoomOut(Math.max(30,d));rr()}
   function tilt(){const p=camera.pitch/D2R;const v=view();if(!v||!v.center){north();return}
     const target=Cesium.Cartesian3.fromDegrees(v.lon,v.lat,0),range=Cesium.Cartesian3.distance(camera.positionWC,target);
     camera.lookAt(target,new Cesium.HeadingPitchRange(camera.heading,p<-70?-35*D2R:-89.9*D2R,range));camera.lookAtTransform(Cesium.Matrix4.IDENTITY);rr()}
@@ -274,82 +242,14 @@ GE.mount=function(box,opts={}){
     camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,1),{offset:new Cesium.HeadingPitchRange(0,camera.pitch,range),duration:0.8})}
   function home(){flyTo(110,5,2.2e7,{duration:2})}
 
-  // ---- MODE JALAN (first-person): kamera setinggi mata, seret = lihat sekeliling, W/A/S/D/panah = berjalan
-  // MODE JALAN: objek data jauh tertutup gedung/relief (realistis); ikon & label yang dibuat sesudahnya ikut nilai GE.NODEPTH
-  function depthMode(walk){GE.NODEPTH=walk?GE.NODEPTH_WALK:1.5e6;const P=scene.primitives;
-    for(let i=0;i<P.length;i++){const c=P.get(i);if(!(c instanceof Cesium.BillboardCollection||c instanceof Cesium.LabelCollection))continue;
-      for(let j=0;j<c.length;j++)c.get(j).disableDepthTestDistance=GE.NODEPTH}rr()}
-  // titik awal = jalan terdekat (data jalan OSM, osm.js) menghadap searah jalan; tanpa data jalan -> pusat layar
-  const street={on:false,busy:false,keys:new Set(),last:0,gh:null,ghAt:0,
-    enter(){
-      if(this.busy)return;
-      const v=view();if(!v||!v.center){T.toast&&T.toast('Arahkan pusat layar ke daratan dulu');return}
-      const land=p=>{this.busy=false;if(!alive()||this.on)return;
-        this.on=true;box.classList.add('ge-walk');streetB.classList.add('on');ctrl.enableInputs=false;walkHint.hidden=false;depthMode(true);
-        const lon=p?p.lon:v.lon,lat=p?p.lat:v.lat,g=surfH(lon,lat);
-        camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,g+EYE+(photoOn?1.5:0)),orientation:{heading:p?p.heading*D2R:camera.heading,pitch:-4*D2R,roll:0},duration:2.2,
-          complete:()=>{this.gh=null;this.ghAt=0}});
-        setStat('walk','MODE JALAN'+(p?' · di jalan terdekat ('+T.fmt(p.dist,0)+' m dari pusat layar)':'')+' · seret = lihat · W/A/S/D = jalan · Shift = lari · Q/E = naik/turun · Esc = keluar');emit('street',true);rr()};
-      const go=()=>{
-        const snap=ctx.snapRoad?ctx.snapRoad(v.lon,v.lat,camera.heading/D2R):null;
-        Promise.race([Promise.resolve(snap),new Promise(r=>setTimeout(()=>r(null),2500))]).catch(()=>null).then(land)};
-      this.busy=true;
-      if(viewAGL()>4000){camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(v.lon,v.lat,1500),orientation:{heading:camera.heading,pitch:-60*D2R,roll:0},duration:2,complete:go,cancel:()=>{this.busy=false}})}
-      else go();
-    },
-    exit(quiet){if(!this.on)return;this.on=false;box.classList.remove('ge-walk');streetB.classList.remove('on');ctrl.enableInputs=true;walkHint.hidden=true;this.keys.clear();setStat('walk',null);depthMode(false);emit('street',false);
-      if(!quiet){const c=camera.positionCartographic;camera.flyTo({destination:Cesium.Cartesian3.fromRadians(c.longitude,c.latitude,c.height+450),orientation:{heading:camera.heading,pitch:-35*D2R,roll:0},duration:1.6})}
-      rr()},
-    ground(){                                         // tinggi permukaan di bawah kamera (gedung fotorealistik / relief)
-      const now=performance.now();if(this.gh!=null&&now-this.ghAt<180)return this.gh;
-      const c=camera.positionCartographic;let g=null;
-      try{if(photoOn&&scene.sampleHeightSupported)g=scene.sampleHeight(new Cesium.Cartographic(c.longitude,c.latitude),[])}catch(e){}
-      if(g==null)g=globe.getHeight(c);
-      if(g!=null&&isFinite(g)){this.gh=g;this.ghAt=now}
-      return this.gh;
-    },
-    // langkah besar (roda/tombol +/-) dipecah per <= 2 m agar tidak "melompati" dinding gedung
-    move(fwd,side,up){const n=Math.max(1,Math.ceil(Math.hypot(fwd,side)/2));for(let i=0;i<n;i++)this.step(fwd/n,side/n,(up||0)/n);rr()},
-    step(fwd,side,up){const c=camera.positionCartographic,hd=camera.heading;
-      const dn=fwd*Math.cos(hd)-side*Math.sin(hd),de=fwd*Math.sin(hd)+side*Math.cos(hd);
-      const R=6378137,k=1/(R*Math.max(0.05,Math.cos(c.latitude))),la0=c.latitude,lo0=c.longitude;
-      let dLa=dn/R,dLo=de*k;
-      // tidak menembus gedung OSM: titik tujuan + 0,7 m di depannya; menabrak -> meluncur sejajar sumbu (menyusur dinding)
-      const B=ctx.blocked;
-      if(B&&!up&&(dn||de)&&!B(lo0/D2R,la0/D2R)){
-        const L=0.7,m=Math.hypot(dn,de)||1,hit=(la,lo,an,ae)=>B(lo/D2R,la/D2R)||B((lo+ae*k)/D2R,(la+an/R)/D2R);
-        if(hit(la0+dLa,lo0+dLo,dn/m*L,de/m*L)){
-          if(dn&&!hit(la0+dLa,lo0,Math.sign(dn)*L,0))dLo=0;
-          else if(de&&!hit(la0,lo0+dLo,0,Math.sign(de)*L))dLa=0;
-          else{dLa=0;dLo=0}}}
-      const g=this.ground();let hgt=c.height+(up||0);if(g!=null&&!up)hgt=g+EYE+(photoOn?1.5:0);
-      camera.setView({destination:Cesium.Cartesian3.fromRadians(lo0+dLo,la0+dLa,hgt),orientation:{heading:hd,pitch:camera.pitch,roll:0}})},
-    tick(dt){if(!this.on||!this.keys.size)return;
-      const run=this.keys.has('shift')?22:5.5,k=this.keys,f=((k.has('w')||k.has('arrowup'))?1:0)-((k.has('s')||k.has('arrowdown'))?1:0),
-        s=((k.has('d')||k.has('arrowright'))?1:0)-((k.has('a')||k.has('arrowleft'))?1:0),u=(k.has('e')?1:0)-(k.has('q')?1:0);
-      if(f||s)this.move(f*run*dt,s*run*dt);if(u)this.move(0,0,u*run*dt)},
-  };
-  // seret di MODE JALAN = memutar arah pandang (yaw/pitch), roda = maju/mundur
-  let drag=null;
-  const cvs=scene.canvas;
-  const onDown=e=>{if(!street.on||e.button!==0)return;drag={x:e.clientX,y:e.clientY};cvs.setPointerCapture&&cvs.setPointerCapture(e.pointerId)};
-  const onMove=e=>{if(!street.on||!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};
-    camera.setView({orientation:{heading:camera.heading-dx*0.0032,pitch:clamp(camera.pitch+dy*0.0032,-85*D2R,60*D2R),roll:0}});rr()};
-  const onUp=()=>{drag=null};
-  const onWheel=e=>{if(!street.on)return;e.preventDefault();street.move(-Math.sign(e.deltaY)*(e.shiftKey?25:8),0)};
-  cvs.addEventListener('pointerdown',onDown);cvs.addEventListener('pointermove',onMove);cvs.addEventListener('pointerup',onUp);cvs.addEventListener('pointercancel',onUp);
-  cvs.addEventListener('wheel',onWheel,{passive:false});
   const typing=t=>t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable);
+  const cvs=scene.canvas;
   const onKey=e=>{if(!alive())return;if(typing(e.target))return;if(document.querySelector('.tm-modal'))return;
-    const k=e.key.toLowerCase();
-    if(e.type==='keydown'&&k==='escape'){if(street.on){street.exit();e.preventDefault();return}if(sel){select(null);e.preventDefault()}return}
-    if(!street.on)return;
-    if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){e.preventDefault();if(e.type==='keydown'){street.keys.add(k);lastT=performance.now();rr()}else street.keys.delete(k)}};
-  document.addEventListener('keydown',onKey);document.addEventListener('keyup',onKey);
-  const onBlur=()=>street.keys.clear();window.addEventListener('blur',onBlur);
-  cleanups.push(()=>{document.removeEventListener('keydown',onKey);document.removeEventListener('keyup',onKey);window.removeEventListener('blur',onBlur)});
+    if(e.key==='Escape'&&sel){select(null);e.preventDefault()}};               // Esc = tutup inspektur objek
+  document.addEventListener('keydown',onKey);
+  cleanups.push(()=>{document.removeEventListener('keydown',onKey)});
 
-  // ---- peristiwa antarmodul (feeds.js / osm.js)
+  // ---- peristiwa antarmodul (feeds.js)
   const bus=new Map();
   const on=(ev,fn)=>{(bus.get(ev)||bus.set(ev,[]).get(ev)).push(fn)};
   const emit=(ev,...a)=>(bus.get(ev)||[]).forEach(fn=>{try{fn(...a)}catch(e){console.error(e)}});
@@ -366,23 +266,14 @@ GE.mount=function(box,opts={}){
   }
   const handler=new Cesium.ScreenSpaceEventHandler(cvs);
   const pickAt=p=>{let r=null;try{const a=scene.drillPick(p,3);r=a.find(x=>x&&x.id&&x.id.feed)||null}catch(e){}return r&&r.id};
-  handler.setInputAction(ev=>{if(street.on)return;const it=pickAt(ev.position);if(it){select(it);if(it.feed.onPick)it.feed.onPick(it,ctx)}else if(sel)select(null)},Cesium.ScreenSpaceEventType.LEFT_CLICK);
-  handler.setInputAction(ev=>{                           // klik 2x: dekati titik itu (di MODE JALAN: pindah ke titik itu)
+  handler.setInputAction(ev=>{const it=pickAt(ev.position);if(it){select(it);if(it.feed.onPick)it.feed.onPick(it,ctx)}else if(sel)select(null)},Cesium.ScreenSpaceEventType.LEFT_CLICK);
+  handler.setInputAction(ev=>{                           // klik 2x: dekati titik itu (tidak lebih dekat dari MIN_ALT)
     const c=scene.pickPositionSupported?scene.pickPosition(ev.position):null,p=c||camera.pickEllipsoid(ev.position);if(!p)return;
-    const g=Cesium.Cartographic.fromCartesian(p);
-    if(street.on){                                       // titik di gedung (dinding/atap) -> jalan terdekat dari titik itu
-      const lon=g.longitude/D2R,lat=g.latitude/D2R,gh=globe.getHeight(g),onB=ctx.blocked&&(ctx.blocked(lon,lat)||(gh!=null&&isFinite(gh)&&(g.height||0)-gh>2.5));
-      const fly=q=>{if(!alive()||!street.on)return;
-        camera.flyTo({destination:q?Cesium.Cartesian3.fromDegrees(q.lon,q.lat,surfH(q.lon,q.lat)+EYE+(photoOn?1.5:0)):Cesium.Cartesian3.fromRadians(g.longitude,g.latitude,(g.height||0)+EYE+(photoOn?1.5:0)),
-          orientation:{heading:camera.heading,pitch:camera.pitch,roll:0},duration:1,complete:()=>{street.gh=null;street.ghAt=0}})};
-      if(onB&&ctx.snapRoad)ctx.snapRoad(lon,lat,null,120).catch(()=>null).then(q=>{if(q)fly(q)});else fly(null);
-      return}
-    const d=Cesium.Cartesian3.distance(camera.positionWC,p);
-    camera.flyToBoundingSphere(new Cesium.BoundingSphere(p,1),{offset:new Cesium.HeadingPitchRange(camera.heading,camera.pitch,Math.max(120,d*0.35)),duration:1.2});
+    const d=Cesium.Cartesian3.distance(camera.positionWC,p),sp=Math.max(0.17,Math.sin(-camera.pitch));
+    camera.flyToBoundingSphere(new Cesium.BoundingSphere(p,1),{offset:new Cesium.HeadingPitchRange(camera.heading,camera.pitch,Math.max(MIN_ALT/sp,d*0.35)),duration:1.2});
   },Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
   let tipAt=0;
   handler.setInputAction(ev=>{const now=performance.now();if(now-tipAt<70)return;tipAt=now;
-    if(street.on){tip.hidden=true;return}
     const it=pickAt(ev.endPosition);
     if(!it||!it.feed.tip){tip.hidden=true;cvs.style.cursor='';return}
     const html=it.feed.tip(it.o,ctx);if(!html){tip.hidden=true;return}
@@ -408,12 +299,12 @@ GE.mount=function(box,opts={}){
 
   // ---- konteks untuk modul data
   const ctx={Cesium,W,scene,camera,globe,box,hud,tiles,layerList,alive,every,rr,view,viewAGL,flyTo,select,get sel(){return sel},on,emit,setStat,M,cfg,
-    get photoOn(){return photoOn},get street(){return street.on},icon:GE.icon,addLayer:p=>{const ly=L.addImageryProvider(p);L.raiseToTop(lyDarkRef);L.raiseToTop(lyPlaces);return ly},
+    icon:GE.icon,addLayer:p=>{const ly=L.addImageryProvider(p);L.raiseToTop(lyDarkRef);L.raiseToTop(lyPlaces);return ly},
     removeLayer:ly=>{try{L.remove(ly,true)}catch(e){}},cleanup:fn=>cleanups.push(fn)};
 
-  // ---- loop: jam, koordinat, mode peta, gedung fotorealistik, MODE JALAN
+  // ---- loop: jam, koordinat, mode peta
   let lastT=performance.now(),camKey='';
-  const preRender=()=>{const now=performance.now(),dt=Math.min(0.25,(now-lastT)/1000);lastT=now;street.tick(dt);emit('frame',dt,now)};
+  const preRender=()=>{const now=performance.now(),dt=Math.min(0.25,(now-lastT)/1000);lastT=now;emit('frame',dt,now)};
   scene.preRender.addEventListener(preRender);
   cleanups.push(()=>{try{scene.preRender.removeEventListener(preRender)}catch(e){}});
   const postRender=()=>emit('post');
@@ -421,7 +312,7 @@ GE.mount=function(box,opts={}){
   cleanups.push(()=>{try{scene.postRender.removeEventListener(postRender)}catch(e){}});
   camera.percentageChanged=0.02;
   let vT=0;
-  const camChanged=()=>{mapBlend();photoUpdate(viewAGL());paintCoord();clearTimeout(vT);vT=setTimeout(()=>{if(alive())emit('view',view())},350)};
+  const camChanged=()=>{mapBlend();paintCoord();clearTimeout(vT);vT=setTimeout(()=>{if(alive())emit('view',view())},350)};
   camera.changed.addEventListener(camChanged);
   cleanups.push(()=>{try{camera.changed.removeEventListener(camChanged)}catch(e){}});
   const moveEnd=()=>{camChanged()};camera.moveEnd.addEventListener(moveEnd);
@@ -442,8 +333,7 @@ GE.mount=function(box,opts={}){
     if(!alive())return;
     if(c){Object.assign(cfg,c)}
     if(cfg.ion){try{Cesium.Ion.defaultAccessToken=cfg.ion;ionOK=true}catch(e){ionOK=false}}
-    setStat('3d',ionOK?'GEDUNG 3D: FOTOREALISTIK (Cesium ion)':'GEDUNG 3D: OpenStreetMap'+(T.role==='admin'?' · fotorealistik butuh token Cesium ion gratis':''));
-    setTerrain();mapBlend();photoUpdate(viewAGL());
+    setTerrain();mapBlend();
     emit('config',cfg);
   });
   GE.feeds.forEach(f=>{try{f.init&&f.init(ctx)}catch(e){console.error('godeye feed',f.id,e)}});
@@ -462,15 +352,13 @@ GE.mount=function(box,opts={}){
   function destroy(){
     if(dead)return;try{savePos()}catch(e){}dead=true;
     intervals.forEach(clearInterval);clearTimeout(vT);
-    if(street.on)try{street.exit(true)}catch(e){}
-    GE.NODEPTH=1.5e6;
     GE.feeds.forEach(f=>{try{f.destroy&&f.destroy(ctx)}catch(e){}});
     cleanups.forEach(fn=>{try{fn()}catch(e){}});
     try{W.destroy()}catch(e){}
-    box.classList.remove('ge-box','ge-walk');
+    box.classList.remove('ge-box');
   }
   T.timers.push(destroy);
-  const api={destroy,flyTo,view,ctx,select,street};
+  const api={destroy,flyTo,view,ctx,select};
   GE.cur=api;
   return api;
 };

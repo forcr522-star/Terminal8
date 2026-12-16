@@ -116,14 +116,14 @@ def test_endpoint_validates_and_returns_rows(client, monkeypatch):
     assert d["n"] == 2 and d["r"] == 50 and len(d["ac"][0]) == 16
     assert client.get("/api/geo/flights", params={"lat": 120, "lon": 0}).status_code == 422
     g = client.get("/api/geo/godeye").json()
-    assert g["photoreal"] is False and g["ion"] is None and g["terrain"] == "terrarium"
+    assert g["ion"] is None and g["terrain"] == "terrarium" and "photoreal" not in g      # gedung 3D tidak dipakai lagi
 
 
 def test_godeye_token_is_passed_through_when_configured(client, monkeypatch):
     from terminal import config
     monkeypatch.setattr(config, "CESIUM_ION_TOKEN", "eyJ-test-token")
     g = client.get("/api/geo/godeye").json()
-    assert g["ion"] == "eyJ-test-token" and g["photoreal"] is True and g["terrain"] == "ion"
+    assert g["ion"] == "eyJ-test-token" and g["terrain"] == "ion" and "photoreal" not in g
 
 
 def test_cesium_vendor_is_local_versioned_and_cached(client):

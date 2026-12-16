@@ -286,6 +286,35 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   .vfit .dashfs table.t td{padding:calc(4*var(--u)) calc(8*var(--u));font-size:calc(12*var(--u))}
   .vfit .dashfs .feed .tt{font-size:calc(12.2*var(--u))}
 }
+/* ---------------------------------------------------------------- UPCOMING MACRO EVENTS: selalu selebar panelnya (tanpa geser ke samping)
+   Panel >= 560 px (layar 2560 px ke atas): tabel 5 kolom berlebar tetap, Indicator mengisi sisa & membungkus.
+   Panel < 560 px (1920 px ke bawah, 4:3, tablet, ponsel): setiap rilis 2 baris = judul + dampak / negara · waktu · Fcst.
+   Hanya tampilan: isi sel, urutan, tombol "HIGH saja" & data tidak berubah. */
+.dashfs .da-ev>.pb{container-type:inline-size;container-name:evp;overflow-x:hidden}
+.dashfs .da-ev table.t{table-layout:fixed;width:100%}
+.dashfs .da-ev table.t th{white-space:normal}
+.dashfs .da-ev table.t td.wrap{min-width:0;overflow-wrap:break-word}
+.dashfs .da-ev table.t th:nth-child(2){width:calc(66*var(--u))}
+.dashfs .da-ev table.t th:nth-child(3){width:calc(138*var(--u))}
+.dashfs .da-ev table.t th:nth-child(4){width:calc(64*var(--u))}
+.dashfs .da-ev table.t th:nth-child(5){width:calc(86*var(--u))}
+.dashfs .da-ev table.t td:nth-child(3),.dashfs .da-ev table.t td:nth-child(4){white-space:normal;overflow-wrap:anywhere}
+.dashfs .da-ev .badge{padding-left:calc(5*var(--u));padding-right:calc(5*var(--u));letter-spacing:.06em}
+@container evp (max-width:559.98px){
+  .dashfs .da-ev table.t,.dashfs .da-ev table.t tbody{display:block;width:100%}
+  .dashfs .da-ev table.t thead{display:none}
+  .dashfs .da-ev table.t tbody tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ind ind imp" "cty dt fc";
+    align-items:baseline;column-gap:calc(8*var(--u));row-gap:calc(3*var(--u));padding:calc(5*var(--u)) calc(9*var(--u));border-bottom:1px solid var(--line0)}
+  .dashfs .da-ev table.t tbody tr:nth-child(even){background:rgba(70,217,255,.016)}
+  .dashfs .da-ev table.t tbody tr:hover{background:rgba(70,217,255,.07);box-shadow:inset 2px 0 0 var(--cy)}
+  .dashfs .da-ev table.t tbody tr td{display:block;min-width:0;padding:0;border:0;background:none;box-shadow:none;text-align:left}
+  .dashfs .da-ev table.t tbody tr td:nth-child(1){grid-area:ind;line-height:1.3}
+  .dashfs .da-ev table.t tbody tr td:nth-child(2){grid-area:cty;font:600 calc(10.4*var(--u))/1.3 var(--mono);color:var(--mut);letter-spacing:.04em}
+  .dashfs .da-ev table.t tbody tr td:nth-child(3){grid-area:dt;font:400 calc(10.4*var(--u))/1.3 var(--mono);color:var(--dim);white-space:normal}
+  .dashfs .da-ev table.t tbody tr td:nth-child(4){grid-area:fc;font:400 calc(10.4*var(--u))/1.3 var(--mono);text-align:right;white-space:nowrap}
+  .dashfs .da-ev table.t tbody tr td:nth-child(4)::before{content:'FCST ';font:600 calc(8.6*var(--u))/1 var(--disp);letter-spacing:.1em;color:var(--dim)}
+  .dashfs .da-ev table.t tbody tr td:nth-child(5){grid-area:imp;align-self:start;text-align:right}
+}
 
 /* ---------------------------------------------------------------- LIVE NEWS TV: video selalu PENUH di layarnya */
 .ltv-grid{gap:calc(6*var(--u))}

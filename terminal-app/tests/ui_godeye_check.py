@@ -6,11 +6,12 @@
 Deterministik & tanpa internet: semua permintaan ke luar 127.0.0.1 dicegat —
   citra Esri          -> PNG polos buatan (lapisan referensi/jalan = PNG transparan)
   relief terrarium    -> PNG tinggi 0 m (R=128,G=0,B=0)
-  OpenFreeMap         -> TileJSON + ubin vektor MVT sintetis (4 blok gedung + 2 jalan bersilang di tiap ubin z14)
-  host lain           -> diblokir & dicatat (uji: tidak ada layanan berbayar / Google / Cesium ion yang dihubungi)
+  host lain           -> diblokir & dicatat (uji: tidak ada layanan berbayar / Google / Cesium ion / ubin gedung yang dihubungi)
+Zoom dalam = peta datar seperti Google Maps + CCTV, TANPA objek 3D (gedung fotorealistik / OpenStreetMap & MODE JALAN dihapus:
+memuat ribuan ubin gedung membuat halaman macet). Zoom terdekat dibatasi 250 m — juga saat token Cesium ion diisi
+(skenario pengguna: aset gedung fotorealistik 2275207 tidak pernah diminta).
 Butuh WebGL (Chromium headless memakai SwiftShader).
 """
-import math
 import os
 import struct
 import sys
@@ -30,7 +31,7 @@ def check(name, cond, info=""):
     print(("PASS " if cond else "FAIL ") + name, info)
 
 
-# ------------------------------------------------------------------ PNG & MVT buatan (tanpa pustaka luar)
+# ------------------------------------------------------------------ PNG buatan (tanpa pustaka luar)
 def png(w, h, rgba):
     raw = b"".join(b"\x00" + bytes(rgba) * w for _ in range(h))
 
@@ -45,77 +46,6 @@ PNG_CLEAR = png(256, 256, (0, 0, 0, 0))          # label / jalan Esri: transpara
 PNG_TERR = png(256, 256, (128, 0, 0, 255))       # terrarium: 128*256 + 0 + 0 - 32768 = 0 m
 
 
-def _v(n):
-    out = bytearray()
-    while True:
-        b = n & 0x7F
-        n >>= 7
-        if n:
-            out.append(b | 0x80)
-        else:
-            out.append(b)
-            return bytes(out)
-
-
-def _ld(field, payload):
-    return _v((field << 3) | 2) + _v(len(payload)) + payload
-
-
-def _zz(n):
-    return (n << 1) ^ (n >> 31)
-
-
-def _feature(gtype, tags, cmds):
-    return _ld(2, _v((2 << 3) | 2) + _v(len(b"".join(_v(t) for t in tags))) + b"".join(_v(t) for t in tags)
-               + _v(3 << 3) + _v(gtype)
-               + _v((4 << 3) | 2) + _v(len(b"".join(_v(c) for c in cmds))) + b"".join(_v(c) for c in cmds))
-
-
-def _poly(ring):                                  # cincin searah jarum jam (koordinat ubin, y ke bawah) = cincin luar
-    (x0, y0), rest = ring[0], ring[1:]
-    cmds, cx, cy = [1 | (1 << 3), _zz(x0), _zz(y0)], x0, y0
-    cmds.append(2 | (len(rest) << 3))
-    for x, y in rest:
-        cmds += [_zz(x - cx), _zz(y - cy)]
-        cx, cy = x, y
-    cmds.append(7 | (1 << 3))
-    return cmds
-
-
-def _line(pts):
-    (x0, y0), rest = pts[0], pts[1:]
-    cmds, cx, cy = [1 | (1 << 3), _zz(x0), _zz(y0)], x0, y0
-    cmds.append(2 | (len(rest) << 3))
-    for x, y in rest:
-        cmds += [_zz(x - cx), _zz(y - cy)]
-        cx, cy = x, y
-    return cmds
-
-
-def _layer(name, keys, vals, feats):
-    body = _ld(1, name.encode()) + b"".join(feats) + b"".join(_ld(3, k.encode()) for k in keys)
-    for v in vals:
-        body += _ld(4, _ld(1, v.encode()) if isinstance(v, str) else _v(5 << 3) + _v(v))
-    return _ld(3, body + _v(5 << 3) + _v(4096) + _v(15 << 3) + _v(2))
-
-
-ROAD = 2048                                       # jalan: garis x=2048 dan y=2048 (satuan ubin, 0..4096)
-BLOCKS = [(1700, 1700, 2000, 2000, 40), (2096, 1700, 2396, 2000, 25), (1700, 2096, 2000, 2396, 60), (2096, 2096, 2396, 2396, 15)]
-
-
-def mvt():
-    bkeys, bvals = ["render_height", "render_min_height"], [40, 25, 60, 15, 0]
-    feats = []
-    for (x0, y0, x1, y1, hgt) in BLOCKS:
-        feats.append(_feature(3, [0, bvals.index(hgt), 1, 4], _poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])))
-    bl = _layer("building", bkeys, bvals, feats)
-    rl = _layer("transportation", ["class"], ["minor"],
-                [_feature(2, [0, 0], _line([(-64, ROAD), (4160, ROAD)])), _feature(2, [0, 0], _line([(ROAD, -64), (ROAD, 4160)]))])
-    return bl + rl
-
-
-MVT = mvt()
-TILEJSON = b'{"tilejson":"3.0.0","tiles":["https://tiles.openfreemap.org/planet/uji/{z}/{x}/{y}.pbf"],"minzoom":0,"maxzoom":14}'
 CORS = {"Access-Control-Allow-Origin": "*"}
 ext = {"hosts": set(), "blocked": []}
 
@@ -131,35 +61,8 @@ def router(route):
         return route.fulfill(status=200, content_type="image/png", headers=CORS, body=PNG_CLEAR if clear else PNG_IMG)
     if host == "s3.amazonaws.com" and "/terrarium/" in u.path:
         return route.fulfill(status=200, content_type="image/png", headers=CORS, body=PNG_TERR)
-    if host == "tiles.openfreemap.org":
-        if u.path.rstrip("/") == "/planet":
-            return route.fulfill(status=200, content_type="application/json", headers=CORS, body=TILEJSON)
-        if u.path.endswith(".pbf"):
-            return route.fulfill(status=200, content_type="application/x-protobuf", headers=CORS, body=MVT)
     ext["blocked"].append(route.request.url[:120])
     return route.abort()
-
-
-def tile_of(lon, lat, z=14):
-    n = 2 ** z
-    s = math.sin(math.radians(lat))
-    return (lon + 180) / 360 * n, (0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)) * n
-
-
-def lonlat(gx, gy, z=14):
-    n = 2 ** z
-    return gx / n * 360 - 180, math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * gy / n))))
-
-
-# posisi kamera (satuan ubin 0..4096) di ubin (tx,ty) + di dalam gedung?
-UV = """([tx,ty])=>{const C=T.GE.cur.ctx,c=C.camera.positionCartographic,n=2**14,lat=c.latitude,s=Math.sin(lat);
-  const gx=(c.longitude*180/Math.PI+180)/360*n,gy=(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n;
-  return {u:(gx-tx)*4096,v:(gy-ty)*4096,inB:C.blocked?C.blocked(c.longitude*180/Math.PI,lat*180/Math.PI):null,agl:C.viewAGL(),hd:C.camera.heading*180/Math.PI}}"""
-STAT = "[...document.querySelectorAll('.ge-stat')].map(e=>e.innerText).join(' | ')"
-
-
-def in_block(u, v):
-    return any(x0 <= u <= x1 and y0 <= v <= y1 for (x0, y0, x1, y1, _) in BLOCKS)
 
 
 with sync_playwright() as p:
@@ -184,8 +87,8 @@ with sync_playwright() as p:
       head:(document.querySelector('.ge-head')||{}).innerText||'',live:!document.querySelector('.panel.lcam')}})()""")
     check("GOD EYES: tab aktif, CesiumJS dari vendor lokal, kanvas WebGL besar", st["tab"] and st["cesium"] and st["w"] > 1000 and st["h"] > 600,
           {k: st[k] for k in ("tab", "cesium", "w", "h")})
-    check("HUD: kepala, pencarian, koordinat, >= 9 tombol alat; panel LIVE CAM lama tidak ada", "GOD EYES" in st["head"] and st["search"] and st["coord"]
-          and st["tools"] >= 9 and st["live"], st["tools"])
+    check("HUD: kepala, pencarian, koordinat, 8 tombol alat (tanpa MODE JALAN); panel LIVE CAM lama tidak ada", "GOD EYES" in st["head"] and st["search"]
+          and st["coord"] and st["tools"] == 8 and st["live"], st["tools"])
     check("layer: pesawat, kapal, CCTV, bencana menyala; infrastruktur & radar mati (bawaan)",
           st["rows"] == ["air:on", "sea:on", "cam:on", "hz:on", "infra:off", "radar:off"], st["rows"])
 
@@ -235,57 +138,56 @@ with sync_playwright() as p:
         v = R("(()=>{const v=T.GE.cur.view();return {lon:v.lon,lat:v.lat,agl:v.agl}})()")
         check("pilih hasil: Tokyo tepat di tengah layar", abs(v["lon"] - 139.76) < 0.08 and abs(v["lat"] - 35.68) < 0.08, v)
 
-    # ---------------- gedung 3D OSM (ubin sintetis) + MODE JALAN
-    gx, gy = tile_of(-0.1276, 51.5076)
-    tx, ty = int(gx), int(gy)
-    blon, blat = lonlat(tx + 1850 / 4096, ty + 1850 / 4096)        # tengah blok gedung #1 (di DALAM gedung)
-    R(f"T.GE.cur.flyTo({blon},{blat},450,{{duration:0,pitch:-50}})")
+    # ---------------- zoom dalam: peta datar seperti Google Maps + CCTV, TANPA objek 3D (gedung 3D dulu membuat halaman macet)
+    R("T.GE.cur.flyTo(-0.128,51.507,9000,{duration:0,pitch:-90})")
     try:
-        pg.wait_for_function("[...document.querySelectorAll('.ge-stat')].some(e=>/GEDUNG OSM: [1-9]/.test(e.innerText)&&!/memuat/.test(e.innerText))", timeout=40000)
+        pg.wait_for_function("[...T.GE.cur.ctx.cam.map.values()].some(c=>c.kind==='cctv'&&c.snap)", timeout=30000)
     except Exception:
         pass
-    stat = R(STAT)
-    check("gedung 3D OpenStreetMap dimuat di skala jalan (ubin z14 3x3)", "GEDUNG OSM: 36 gedung 3D" in stat, [x for x in stat.split(" | ") if "OSM" in x])
+    cam = R("(()=>{for(const c of T.GE.cur.ctx.cam.map.values())if(c.kind==='cctv'&&c.snap)return {lat:c.lat,lon:c.lon,id:c.id};return null})()")
+    ui = R("""(()=>({b3d:!!document.querySelector('.ge-opt[data-k=b3d]'),street:!!document.querySelector('.ge-street'),
+      opts:[...document.querySelectorAll('.ge-opt')].map(b=>b.textContent),minz:T.GE.cur.ctx.scene.screenSpaceCameraController.minimumZoomDistance,
+      mvt:!!T.GE.mvt,feeds:T.GE.feeds.map(f=>f.id),osmjs:[...document.scripts].some(s=>s.src.includes('godeye/osm.js'))}))()""")
+    check("tanpa GEDUNG 3D & MODE JALAN, modul gedung OSM tidak dimuat; opsi peta: RELIEF 3D, JALAN, SIANG/MALAM", not ui["b3d"] and not ui["street"]
+          and ui["opts"] == ["RELIEF 3D", "JALAN", "SIANG/MALAM"] and not ui["mvt"] and not ui["osmjs"] and "osm" not in ui["feeds"], ui)
+    check("zoom terdekat pengendali kamera = 250 m (dulu 1,5 m)", ui["minz"] == 250, ui["minz"])
+    check("ada kamera CCTV London (tiruan) untuk uji zoom dalam", bool(cam), cam)
+    if cam:
+        R(f"T.GE.cur.flyTo({cam['lon']},{cam['lat']},1500,{{duration:0,pitch:-90}})")
     pg.wait_for_timeout(1500)
+    R("window.__lt=[];try{new PerformanceObserver(l=>l.getEntries().forEach(e=>__lt.push(Math.round(e.duration)))).observe({type:'longtask'})}catch(e){}")
+    cb = pg.locator(".ge-box canvas").bounding_box()
+    cx, cy = cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2
+    pg.mouse.move(cx, cy); pg.wait_for_timeout(150)
+    for _ in range(14):
+        pg.mouse.wheel(0, -700); pg.wait_for_timeout(120)
+    pg.wait_for_timeout(2500)
+    a1 = R("T.GE.cur.ctx.viewAGL()")
+    for _ in range(4):
+        pg.click(".ge-tools button[title='Perbesar']"); pg.wait_for_timeout(450)
+    a2 = R("T.GE.cur.ctx.viewAGL()")
+    pg.mouse.dblclick(cx, cy); pg.wait_for_timeout(2200)
+    a3 = R("T.GE.cur.ctx.viewAGL()")
+    check("zoom sampai mentok (roda, tombol +, klik 2x) berhenti di ±250 m = level jalan Google Maps", all(240 <= x <= 420 for x in (a1, a2, a3)),
+          [round(x) for x in (a1, a2, a3)])
+    try:
+        pg.wait_for_function("document.querySelectorAll('.ge-tile').length>0", timeout=20000)
+    except Exception:
+        pass
+    deep = R("""(()=>{const c=T.GE.cur.ctx,P=c.scene.primitives;let ts=0;for(let i=0;i<P.length;i++)if(P.get(i) instanceof c.Cesium.Cesium3DTileset)ts++;
+      const L=c.W.imageryLayers;let img=0;for(let i=0;i<L.length;i++){const l=L.get(i);if(l.show&&l.alpha>0.5)img++}
+      return {globe:c.globe.show,imagery:img,tilesets:ts,tiles:document.querySelectorAll('.ge-tile').length,cams:c.cam.map.size,
+        stat:[...document.querySelectorAll('.ge-stat div')].map(e=>e.innerText).filter(t=>/GEDUNG|3D|JALAN/.test(t)),
+        lt:Math.max(0,...(window.__lt||[])),nlt:(window.__lt||[]).length}})()""")
+    check("zoom terdekat = peta datar: globe & citra tampil, tanpa 3D Tiles, tanpa status gedung 3D", deep["globe"] and deep["imagery"] >= 1
+          and deep["tilesets"] == 0 and not deep["stat"], deep)
+    check("zoom terdekat: CCTV tetap tampil (titik kamera + gambar live di peta)", deep["cams"] >= 1 and deep["tiles"] >= 1, (deep["cams"], deep["tiles"]))
+    check("halaman tetap responsif selama zoom dalam (tugas terpanjang < 3 dtk)", deep["lt"] < 3000, (deep["lt"], deep["nlt"]))
+    pg.wait_for_timeout(800)
     cr = R("document.querySelector('.ge-credit').innerText")
-    check("atribusi di layar: Esri, Terrain Tiles, OpenStreetMap (gedung)", "Esri" in cr and "Terrain Tiles" in cr and "OpenStreetMap" in cr, cr[:160])
-    pg.screenshot(path=os.path.join(OUT, "godeye_buildings.png"))
-    pg.click(".ge-street")
-    pg.wait_for_function("T.GE.cur.street.on", timeout=10000)
-    pg.wait_for_timeout(2800)
-    a = R(UV, [tx, ty])
-    on_road = abs(a["u"] - ROAD) < 1.5 or abs(a["v"] - ROAD) < 1.5
-    check("MODE JALAN: pusat layar di dalam gedung -> mulai di jalan terdekat, setinggi mata", on_road and not a["inB"] and 1.5 < a["agl"] < 4,
-          {k: round(a[k], 2) if isinstance(a[k], float) else a[k] for k in a})
-    hd_road = a["hd"] % 180
-    check("MODE JALAN: menghadap searah jalan", min(abs(hd_road - 0), abs(hd_road - 90), abs(hd_road - 180)) < 2, round(a["hd"], 1))
-    walk = R("(()=>{const w=document.querySelector('.ge-wh');return {hint:!w.hidden,cls:document.querySelector('.ge-box').classList.contains('ge-walk'),nd:T.GE.NODEPTH,"
-             "stat:[...document.querySelectorAll('.ge-stat div')].map(e=>e.innerText).find(t=>t.startsWith('MODE JALAN'))||''}})()")
-    check("MODE JALAN: petunjuk tombol tampil, objek jauh tertutup gedung, status 'di jalan terdekat'", walk["hint"] and walk["cls"] and walk["nd"] == 300
-          and "di jalan terdekat" in walk["stat"], walk)
-    pg.screenshot(path=os.path.join(OUT, "godeye_street.png"))
-    # hadapkan ke blok #1 lalu lari 4 dtk: berhenti di depan dinding, tidak menembus
-    hd = math.degrees(math.atan2(1850 - a["u"], -(1850 - a["v"])))
-    R(f"(()=>{{const c=T.GE.cur.ctx.camera;c.setView({{orientation:{{heading:{math.radians(hd)},pitch:-4*Math.PI/180,roll:0}}}});T.GE.cur.ctx.rr()}})()")
-    pg.mouse.move(800, 500)
-    pg.keyboard.down("Shift"); pg.keyboard.down("w"); pg.wait_for_timeout(4000); pg.keyboard.up("w"); pg.keyboard.up("Shift"); pg.wait_for_timeout(400)
-    c2 = R(UV, [tx, ty])
-    mpu = 40075016.686 * math.cos(math.radians(51.5)) / 2 ** 14 / 4096        # meter per satuan ubin
-    moved = math.hypot(c2["u"] - a["u"], c2["v"] - a["v"]) * mpu
-    edge = min(abs(c2["u"] - 1700), abs(c2["u"] - 2000), abs(c2["v"] - 1700), abs(c2["v"] - 2000)) * mpu
-    check("tabrakan gedung: berjalan ke dinding lalu berhenti di depannya, tidak masuk gedung", moved > 10 and not c2["inB"] and not in_block(c2["u"], c2["v"])
-          and edge < 4, {"maju_m": round(moved, 1), "jarak_dinding_m": round(edge, 2)})
-    # klik 2x pada dinding gedung -> pindah ke jalan terdekat dari titik itu
-    R("(()=>{const c=T.GE.cur.ctx.camera;c.setView({orientation:{heading:c.heading,pitch:30*Math.PI/180,roll:0}});T.GE.cur.ctx.rr()})()")
-    pg.wait_for_timeout(600)
-    box = pg.locator(".ge-box canvas").bounding_box()
-    pg.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2); pg.wait_for_timeout(2600)
-    c3 = R(UV, [tx, ty])
-    check("MODE JALAN klik 2x pada gedung -> pindah ke jalan terdekat", (abs(c3["u"] - ROAD) < 1.5 or abs(c3["v"] - ROAD) < 1.5) and not c3["inB"],
-          {k: round(c3[k], 1) if isinstance(c3[k], float) else c3[k] for k in ("u", "v", "inB")})
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(2200)
-    out = R("({walk:T.GE.cur.street.on,hint:document.querySelector('.ge-wh').hidden,nd:T.GE.NODEPTH,agl:T.GE.cur.ctx.viewAGL()})")
-    check("Esc keluar MODE JALAN (kamera naik, kedalaman objek dipulihkan)", not out["walk"] and out["hint"] and out["nd"] == 1.5e6 and out["agl"] > 100, out)
+    check("atribusi di layar: Esri & Terrain Tiles", "Esri" in cr and "Terrain Tiles" in cr, cr[:160])
+    pg.screenshot(path=os.path.join(OUT, "godeye_deepzoom.png"))
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
 
     # ---------------- GOD EYES <-> GLOBAL RISK
     pg.click(".ge-tools button[title^='Lihat area ini di GLOBAL RISK']"); pg.wait_for_timeout(3500)
@@ -304,9 +206,45 @@ with sync_playwright() as p:
     check("tanpa error JS", not errs, errs[:3])
     check("tanpa error konsol selama GOD EYES", not cons_ge, cons_ge[:3])
     paid = [h for h in hosts if any(k in h for k in ("google", "cesium.com", "mapbox", "maptiler", "here.com", "bing"))]
-    check("hanya sumber gratis tanpa key: Esri, Terrain Tiles AWS, OpenFreeMap (tanpa Google / Cesium ion / Mapbox)", not paid and not blocked
-          and set(hosts) <= {"services.arcgisonline.com", "server.arcgisonline.com", "s3.amazonaws.com", "tiles.openfreemap.org"}, {"hosts": hosts, "blocked": blocked[:3]})
+    check("hanya sumber gratis tanpa key: Esri & Terrain Tiles AWS (tanpa Google / Cesium ion / Mapbox / ubin gedung OpenFreeMap)", not paid and not blocked
+          and set(hosts) <= {"services.arcgisonline.com", "server.arcgisonline.com", "s3.amazonaws.com"}, {"hosts": hosts, "blocked": blocked[:3]})
     ctx.close()
+
+    # ---------------- skenario pengguna: token Cesium ion DIISI (dulu: < 45 km = gedung fotorealistik -> halaman macet)
+    ion = {"req": []}
+
+    def router_ion(route):
+        u = urlparse(route.request.url)
+        if u.path == "/api/geo/godeye":
+            return route.fulfill(status=200, content_type="application/json", body='{"ion":"eyJ-uji-token","terrain":"ion","ts":0}')
+        if (u.hostname or "").endswith("cesium.com"):
+            ion["req"].append(u.path)
+            return route.abort()
+        return router(route)
+    ic = b.new_context(viewport={"width": 1600, "height": 940})
+    ic.route("**/*", router_ion)
+    ip = ic.new_page()
+    ierr = []
+    ip.on("pageerror", lambda e: ierr.append(str(e)))
+    ip.goto(BASE + f"/?key={KEY}#geo/eye")
+    ip.wait_for_function("window.T&&T.GE&&T.GE.cur&&T.GE.cur.ctx&&document.querySelector('.ge-box canvas')", timeout=90000)
+    ip.wait_for_timeout(2000)
+    ip.evaluate("T.GE.cur.flyTo(110.6,-7.6,44300,{duration:0,pitch:-90})")      # ketinggian & area screenshot pengguna (Madiun)
+    ip.wait_for_timeout(2500)
+    ib = ip.locator(".ge-box canvas").bounding_box()
+    ip.mouse.move(ib["x"] + ib["width"] / 2, ib["y"] + ib["height"] / 2); ip.wait_for_timeout(150)
+    for _ in range(18):
+        ip.mouse.wheel(0, -700); ip.wait_for_timeout(120)
+    ip.wait_for_timeout(3000)
+    io = ip.evaluate("""(()=>{const c=T.GE.cur.ctx,P=c.scene.primitives;let ts=0;for(let i=0;i<P.length;i++)if(P.get(i) instanceof c.Cesium.Cesium3DTileset)ts++;
+      return {tok:c.Cesium.Ion.defaultAccessToken,agl:Math.round(c.viewAGL()),tilesets:ts,globe:c.globe.show,
+        stat:[...document.querySelectorAll('.ge-stat div')].map(e=>e.innerText).filter(t=>/GEDUNG|FOTOREAL/.test(t))}})()""")
+    photo_req = [x for x in ion["req"] if "2275207" in x]
+    check("token ion diisi + zoom mentok: aset gedung fotorealistik tidak pernah diminta, tanpa 3D Tiles, globe tetap, berhenti di ±250 m",
+          io["tok"] == "eyJ-uji-token" and not photo_req and io["tilesets"] == 0 and io["globe"] and 240 <= io["agl"] <= 420 and not io["stat"], io)
+    check("token ion hanya dipakai untuk relief (aset 1 = Cesium World Terrain)", all("/assets/1/" in x for x in ion["req"]), sorted(set(ion["req"]))[:3])
+    check("token ion: tanpa error JS", not ierr, ierr[:3])
+    ic.close()
 
     # ---------------- layar sempit & ponsel: tanpa scroll horizontal, HUD tetap di dalam layar
     for name, vp, mob in (("1100x600", {"width": 1100, "height": 600}, False), ("ponsel", {"width": 390, "height": 844}, True)):

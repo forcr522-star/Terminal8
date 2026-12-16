@@ -1222,9 +1222,6 @@ table.t td.nil{color:#3d434f;cursor:help}
 .dashfs>.da-glob{height:min(62vh,460px)}
 .dash-tools{display:flex;align-items:stretch;gap:8px;min-width:0}
 .dash-tools .notify-bar{flex:1;min-width:0;margin:0}
-.dash-fsbtn{display:inline-flex;align-items:center;gap:7px;flex:none;padding:0 12px;border-radius:var(--r);border:1px solid var(--line2);background:var(--panel);
-  color:var(--mut);font:700 9.5px/1 var(--sans);letter-spacing:.12em;cursor:pointer}
-.dash-fsbtn:hover{color:var(--txt);border-color:#3a4658}.dash-fsbtn .ic{display:inline-flex;width:15px;height:15px}.dash-fsbtn .ic svg{width:15px;height:15px}
 .ltv-chbtn{display:none;align-items:center;padding:4px 9px;border-radius:5px;border:1px solid var(--line2);background:var(--bg2);color:var(--mut);font:700 9.5px/1 var(--sans);letter-spacing:.1em;cursor:pointer}
 .ltv-chbtn.on{color:var(--acc-ink);background:var(--acc);border-color:var(--acc)}
 .ltv-off{display:none;align-items:center;justify-content:center;gap:8px;flex:1;color:var(--dim);font-size:11.5px;padding:14px}

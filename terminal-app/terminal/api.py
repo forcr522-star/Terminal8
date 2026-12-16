@@ -809,7 +809,8 @@ SIG_CLASSES = ["FX", "COMMODITY", "INDEX", "CRYPTO"]
 # Endpoint yang hanya boleh dibaca admin (kunci ADMIN_KEY). User biasa mendapat 403: kontrol bot, alat analisa manual, riwayat
 # jurnal mentah dan status sumber data. Isi analisa pair di board (signal/detail) boleh dibaca user: tampilan board user = admin.
 ADMIN_ONLY = {"signal/universe", "signal/catalog", "signal/pair", "signal/history", "signal/control",
-              "health", "status"} | hmroutes.ADMIN_ONLY | chartroutes.ADMIN_ONLY
+              "health", "status",
+              "news/net", "news/net/sources"} | hmroutes.ADMIN_ONLY | chartroutes.ADMIN_ONLY   # jaringan berita: status per sumber
 MODE_INFO = {
     "scalp": "Chart & analisa M5 (bias H1). Order pullback ditahan maks. ±4 jam. Data M5 publik hanya ±60 hari; sinyal sangat selektif.",
     "intraday": "Chart & analisa H1 (bias H4). Order pullback ditahan maks. ±2 hari.",

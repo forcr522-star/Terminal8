@@ -8,7 +8,9 @@ function item(f){
 }
 T.Views.intel=function(root){
   const S=T.mem('intel',{tab:'squawk'});let tab=S.tab;
-  const tabs=T.tabs([{id:'squawk',label:'⚡ Squawk'},{id:'feeds',label:'Feeds'},{id:'sources',label:'Sumber'},{id:'catalyst',label:'Catalyst'},{id:'map',label:'Catalyst Map'},{id:'research',label:'Research'}],tab,t=>{tab=S.tab=t;go()});
+  // tab Sumber = status per sumber jaringan berita: hanya admin (endpoint news/net* juga admin-only di server)
+  const admin=T.role==='admin';if(tab==='sources'&&!admin)tab='squawk';
+  const tabs=T.tabs([{id:'squawk',label:'⚡ Squawk'},{id:'feeds',label:'Feeds'},admin?{id:'sources',label:'Sumber'}:null,{id:'catalyst',label:'Catalyst'},{id:'map',label:'Catalyst Map'},{id:'research',label:'Research'}].filter(Boolean),tab,t=>{tab=S.tab=t;go()});
   const body=h('div',{class:'vfill'});root.append(tabs,body);T.fit(true,'v-intel');
   const squawk=()=>T.squawkView(body);
   function go(){T.dispose();({squawk,feeds,sources,catalyst,map,research}[tab]||squawk)()}

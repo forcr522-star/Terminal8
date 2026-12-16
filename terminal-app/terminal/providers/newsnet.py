@@ -83,6 +83,7 @@ EVENTS = deque(maxlen=400)           # log berita baru jaringan (untuk menu THIN
 STATE = dict(started=None, loaded=0, polls=0, ok=0, n304=0, same=0, errors=0, new=0, backlog=0, bytes=0, inflight=0, catalog=None,
              built=None, error=None)
 _win = deque(maxlen=4000)            # (t, kind) kejadian polling 10 menit terakhir: laju per menit
+_kpoll = deque(maxlen=4000)          # (t, jenis sumber) tiap pemeriksaan: laju per jenis untuk menu THINKING
 _client = None
 _client_loop = None
 _tokens = [RPS, time.time()]
@@ -453,6 +454,7 @@ async def poll(s):
     s.polls += 1
     STATE["polls"] += 1
     _win.append((now, "poll"))
+    _kpoll.append((now, s.kind))
     hdr = {"Accept": "text/html,*/*" if s.kind == "tg" else "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"}
     if s.etag:
         hdr["If-None-Match"] = s.etag
@@ -781,6 +783,15 @@ def ops(limit=14):
         if x is not None:
             run.append(dict(name=x.name, kind=x.kind, host=x.host, sec=round(now - t0, 1)))
     last = sorted((x for x in _SRC.values() if x.last), key=lambda x: -x.last)[:limit]
-    return dict(running=run, inflight=STATE["inflight"], workers=CONCURRENCY,
+    kinds = {}                                       # per jenis sumber: jumlah, kesehatan, pemeriksaan 60 dtk terakhir
+    for x in _SRC.values():
+        k = kinds.setdefault(x.kind, dict(n=0, ok=0, err=0, dead=0, wait=0, polls_min=0))
+        k["n"] += 1
+        st = _status_of(x, now)
+        k[st] = k.get(st, 0) + 1
+    for t, kind in list(_kpoll):
+        if now - t <= 60 and kind in kinds:
+            kinds[kind]["polls_min"] += 1
+    return dict(running=run, inflight=STATE["inflight"], workers=CONCURRENCY, kinds=kinds,
                 recent=[dict(t=round(x.last, 3), name=x.name, kind=x.kind, host=x.host, ms=x.ms, items=x.items, st=x.err or "ok")
                         for x in last])

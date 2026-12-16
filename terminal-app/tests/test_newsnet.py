@@ -42,7 +42,7 @@ CAT = {
 @pytest.fixture()
 def net(monkeypatch, tmp_path):
     """Modul jaringan bersih + katalog uji kecil."""
-    for k, v in dict(_SRC={}, _BSKY=[], _heap=[], _inflight={}, _host_next={}, _mine={}, EVENTS=deque(maxlen=400), _win=deque(maxlen=4000),
+    for k, v in dict(_SRC={}, _BSKY=[], _heap=[], _inflight={}, _host_next={}, _mine={}, EVENTS=deque(maxlen=400), _win=deque(maxlen=4000), _kpoll=deque(maxlen=4000),
                      _tokens=[N.RPS, time.time()]).items():
         monkeypatch.setattr(N, k, v)
     monkeypatch.setattr(N, "STATE", dict(started=None, loaded=0, polls=0, ok=0, n304=0, same=0, errors=0, new=0, backlog=0, bytes=0,
@@ -410,6 +410,24 @@ def test_summary_and_sources_shape(net):
     assert rows["total"] == 3 and {r["status"] for r in rows["rows"]} == {"wait"}
     assert N.sources(q="wire")["total"] == 2                                          # RSS "Wire Fast" + akun Bluesky "Wire Example"
     assert N.sources(kind="bsky")["rows"][0]["url"].startswith("https://bsky.app/profile/")
+
+
+async def test_ops_reports_running_polls_and_per_kind_rates(net, monkeypatch):
+    """Menu THINKING: pemeriksaan yang sedang berjalan, jejak cek terakhir, dan laju + kesehatan per jenis sumber."""
+    now = time.time()
+    monkeypatch.setattr(N, "http_get", Fake(lambda url, h: (200, {}, rss([("Fed holds rates steady as inflation cools", now - 30)]))))
+    await N.poll(by_name("Wire Fast"))
+    await N.poll(by_name("Biz Daily"))
+    N.POLLING[by_name("Squawk Chan").id] = now - 1.5               # seolah sedang dicek
+    try:
+        o = N.ops()
+    finally:
+        N.POLLING.clear()
+    assert [r["name"] for r in o["running"]] == ["Squawk Chan"] and o["running"][0]["kind"] == "tg" and o["running"][0]["sec"] >= 1.4
+    assert {r["name"] for r in o["recent"][:2]} == {"Wire Fast", "Biz Daily"} and o["recent"][0]["st"] == "ok"
+    k = o["kinds"]
+    assert k["rss"]["n"] == 4 and k["rss"]["polls_min"] == 2 and k["tg"]["polls_min"] == 0 and k["gnews"]["n"] == 2 and k["bing"]["n"] == 1
+    assert sum(k["rss"][x] for x in ("ok", "err", "dead", "wait")) == 4 and k["rss"]["ok"] >= 2
 
 
 # ------------------------------------------------------------------------------------------------ Bluesky Jetstream (akun katalog)

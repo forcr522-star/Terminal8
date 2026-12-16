@@ -43,7 +43,7 @@ function moveInd(a){
   ind.style.opacity='1';ind.style.height=a.offsetHeight+'px';ind.style.transform=`translateY(${a.offsetTop}px)`;
 }
 let mo=null,moT=null,popN=0,popBase=0;
-const POP='.panel,.kpi,.col,.board>*,.sg-row,.sgi-tile,.hf-main,.hf-side>*,.think-map,.think-side>*,.hf-chip,.feed';
+const POP='.panel,.kpi,.col,.board>*,.sg-row,.sgi-tile,.hf-main,.hf-side>*,.think-map,.think-side>*,.tk-map,.tk-kpi,.hf-chip,.feed';
 function cascade(){
   if(mo)mo.disconnect();clearTimeout(moT);popN=0;
   if(RM.matches)return;

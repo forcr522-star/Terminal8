@@ -50,6 +50,18 @@ def _cpu_self():
     return out
 
 
+def _kind_rows(by_kind, stats):
+    """Statistik per jenis sumber berita sebagai DAFTAR [{kind, n, ok, err, dead, wait, polls_min}], bukan dict berkunci nama jenis:
+    filter privasi (privacy.DROP) membuang kunci "rss" di semua tingkat, jadi dict {"rss": ...} akan hilang di versi USER."""
+    by_kind, stats = by_kind or {}, stats or {}
+    rows = []
+    for k in list(by_kind) + [k for k in stats if k not in by_kind]:
+        x = stats.get(k) or {}
+        rows.append(dict(kind=k, n=by_kind.get(k, x.get("n", 0)), ok=x.get("ok", 0), err=x.get("err", 0), dead=x.get("dead", 0),
+                         wait=x.get("wait", 0), polls_min=x.get("polls_min", 0)))
+    return rows
+
+
 def snapshot(max_age=1.0):
     """Satu ringkasan untuk menu THINKING (di-cache max_age dtk: banyak penonton tidak menggandakan kerja)."""
     now = time.time()
@@ -109,11 +121,14 @@ def _build(now):
         now=now,
         jobs=jobs,
         http=_safe(lambda: H.ops(), {}),
-        db=_safe(lambda: store.writes(), {}),
+        writes=_safe(lambda: store.writes(), {}),
         stream=_safe(lambda: stream.status(), {}),
-        news=dict(items=len(getattr(news, "_items", {}) or {}), net_total=nsum.get("total"), net_by_kind=nsum.get("by_kind"),
+        news=dict(items=len(getattr(news, "_items", {}) or {}), net_total=nsum.get("total"), kinds=_kind_rows(nsum.get("by_kind"), net.get("kinds")),
                   net_health=nsum.get("health"), polls_min=nsum.get("polls_min"), new_min=nsum.get("new_min"), lat=nsum.get("lat"),
-                  backlog=nsum.get("backlog"), recent=(nsum.get("recent") or [])[-24:], polls=net.get("recent", [])),
+                  backlog=nsum.get("backlog"), recent=(nsum.get("recent") or [])[-24:], polls=net.get("recent", []),
+                  running=net.get("running") or [], inflight=net.get("inflight"), workers=net.get("workers"),
+                  jetstream=nsum.get("jetstream") or {}),
+        src_levels=dict(levels, total=len(hosts)),           # jumlah per tingkat (semua peran); rincian host di "sources" (admin)
         sources=dict(levels=levels, total=len(hosts), bad=hs.get("bad"), hosts=[dict(host=x.get("host"), level=x.get("level"),
                      fail=x.get("fail"), ok=x.get("ok"), via=x.get("via"), err=(x.get("error") or x.get("local_error") or "")[:90])
                      for x in top]),

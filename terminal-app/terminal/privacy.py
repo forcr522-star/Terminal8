@@ -108,6 +108,44 @@ def _signal_detail_view(d):
     return d
 
 
+def _ops_view(d):
+    """Menu THINKING (thinking/ops) untuk USER: arus kerja terminal tetap terlihat (jumlah, laju, durasi, jenis), tanpa nama/host/URL
+    sumber, status per sumber, teks error, daftar endpoint, kunci database, maupun info proses server."""
+    for j in d.get("jobs") or []:
+        if isinstance(j, dict):
+            j.pop("err", None)
+            j.pop("running", None)
+            if j.get("kind") == "stream":
+                j.pop("detail", None)
+    h = d.get("http")
+    if isinstance(h, dict):
+        h.pop("pool", None)
+        h["recent"] = [dict(t=r.get("t"), ms=r.get("ms"), kb=r.get("kb"), ok=isinstance(r.get("st"), int) and r["st"] < 400)
+                       for r in h.get("recent") or [] if isinstance(r, dict)]
+    w = d.get("writes")
+    if isinstance(w, dict):
+        w["recent"] = [dict(t=r.get("t"), op=r.get("op"), table=r.get("table"), rows=r.get("rows"), ms=r.get("ms"))
+                       for r in w.get("recent") or [] if isinstance(r, dict)]
+        per = collections.Counter()
+        for name, n in w.get("top") or []:
+            per[str(name).split(":", 1)[0]] += n
+        w["top"] = per.most_common(12)
+    n = d.get("news")
+    if isinstance(n, dict):
+        n["polls"] = [dict(t=r.get("t"), kind=r.get("kind"), ms=r.get("ms"), items=r.get("items"), ok=r.get("st") == "ok")
+                      for r in n.get("polls") or [] if isinstance(r, dict)]
+        n.pop("running", None)
+        # temuan baru: judul + jenis + latensi saja (nama sumber = channel/akun yang dipantau -> admin)
+        n["recent"] = [dict(t=r.get("t"), kind=r.get("kind"), group=r.get("group"), title=r.get("title"), lat=r.get("lat"),
+                            prio=r.get("prio"), tier=r.get("tier")) for r in n.get("recent") or [] if isinstance(r, dict)]
+        js = n.get("jetstream")
+        if isinstance(js, dict):
+            n["jetstream"] = {k: js.get(k) for k in ("connected", "accounts", "posts") if k in js}
+    d.pop("sources", None)
+    d.pop("proc", None)
+    return d
+
+
 def _view(path, body):
     try:
         d = json.loads(body)
@@ -124,11 +162,13 @@ def _view(path, body):
         d = {k: v for k, v in d.items() if k not in ("x", "social", "sources")}
     elif path == "signal/detail" and isinstance(d, dict):          # cara kerja strategi = rahasia pemilik
         d = _signal_detail_view(d)
+    elif path == "thinking/ops" and isinstance(d, dict):           # operasi terminal: tanpa sumber/host/error/kunci DB
+        d = _ops_view(d)
     return S.encode(scrub(d))
 
 
 def needs(path, body):
-    return path in ("snapshots", "squawk", "signal/detail") or any(t in body for t in _TRIGGERS)
+    return path in ("snapshots", "squawk", "signal/detail", "thinking/ops") or any(t in body for t in _TRIGGERS)
 
 
 async def for_user(path, query, body):

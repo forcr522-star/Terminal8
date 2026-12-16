@@ -55,6 +55,14 @@ def main():
             u.evaluate(f"location.hash='#{m}'"); u.wait_for_timeout(1500)
         for path in ("/api/live/hotspots", "/api/live/cams", "/api/livetv/world"):     # menu LIVE TV & WEBCAM juga untuk user
             check(st(path) == 200, f"user: {path} -> 200")
+        # jaringan sumber berita: status per sumber = admin; THINKING (thinking/ops) untuk semua peran tanpa rincian sumber/proses
+        for path in ("/api/news/net", "/api/news/net/sources"):
+            check(st(path) == 403, f"user: {path} -> 403")
+        ops = u.evaluate("fetch('/api/thinking/ops').then(r=>r.json())")
+        check(isinstance(ops.get("jobs"), list) and "sources" not in ops and "proc" not in ops, "user: /api/thinking/ops tanpa rincian sumber & proses")
+        u.evaluate("location.hash='#intel'"); u.wait_for_timeout(1500)
+        check(u.locator("#view .tabs button[data-id='sources']").count() == 0 and u.locator("#view .tabs button[data-id='squawk']").count() == 1,
+              "user: tab Intel 'Sumber' (status per sumber) tidak ada")
         check(not errs, f"user: tidak ada error JS {errs[:3]}")
         # ---------------- ADMIN
         ca = b.new_context(viewport={"width": 1440, "height": 860}); a = ca.new_page()
@@ -67,6 +75,10 @@ def main():
         check(a.locator("#view .sg-dot").count() >= 6, "admin: titik arah analisa tampil")
         sta = lambda path: a.evaluate("async p=>(await fetch(p)).status", path)
         check(sta("/api/signal/control") == 200 and sta("/api/signal/catalog") == 200, "admin: endpoint kontrol -> 200")
+        check(sta("/api/news/net") == 200, "admin: /api/news/net -> 200")
+        a.evaluate("location.hash='#intel'"); a.wait_for_timeout(1500)
+        check(a.locator("#view .tabs button[data-id='sources']").count() == 1, "admin: tab Intel 'Sumber' tampil")
+        a.evaluate("location.hash='#signal'"); a.wait_for_timeout(2500)
         a.screenshot(path=f"{OUT}/roles_admin.png")
         check(not errs, f"admin: tidak ada error JS {errs[:3]}")
         b.close()

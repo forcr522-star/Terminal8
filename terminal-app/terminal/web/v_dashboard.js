@@ -151,12 +151,20 @@ T.Views.dashboard=function(root){
     p.style.width=Math.round(best.width)+'px';
     const ap=p._ltvApply||p._camApply;ap&&ap(best.c,best.r);
   };
+  // Layar POTRET (monitor tegak / tablet): dinding LIVE satu baris penuh di atas (TV 2x2 : CAM 1x2 = 4 : 2 kolom grid),
+  // globe + live feed berdampingan di bawahnya (ui: hud.css). Lebar dinding dari grid; susunan layar dari T.wallBox.
+  const PORT=matchMedia(T.PORTRAIT_MQ||'(orientation:portrait) and (min-width:700px) and (min-height:900px)');
   const fitLive=()=>{
     if(!top.isConnected)return;
     const all=[tv,cam].filter(Boolean);
-    if(!T.fitOn()){all.forEach(p=>{p.style.removeProperty('width');const ap=p._ltvApply||p._camApply;ap&&ap(null)});return}
+    if(!T.fitOn()){all.forEach(p=>{p.style.removeProperty('width');p.style.removeProperty('grid-column');const ap=p._ltvApply||p._camApply;ap&&ap(null)});return}
     const H=top.clientHeight,W=top.clientWidth;if(!H||!W)return;
     const ws=all.filter(p=>p.style.display!=='none');
+    if(PORT.matches&&T.wallBox){
+      ws.forEach(p=>{p.style.removeProperty('width');p.style.gridColumn=ws.length>1?(p===tv?'span 4':'span 2'):'1 / -1'});
+      requestAnimationFrame(()=>ws.forEach(T.wallBox));return;
+    }
+    all.forEach(p=>p.style.removeProperty('grid-column'));
     if(ws.length===1)fitWall(ws[0],H,W*.26,W*.6,W*.3);
     else if(T.wallFit){
       const gap=parseFloat(getComputedStyle(top).columnGap)||8;

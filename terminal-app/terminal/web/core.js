@@ -154,9 +154,11 @@ T.panel=(title,opts={})=>{
   const el=h('div',{class:'panel'+(opts.grow?' vgrow':'')+(opts.cls?' '+opts.cls:''),style:opts.style||null},head,body);
   return {el,body,head};
 };
-// LAYAR PENUH: menu memanggil T.fit() saat digambar -> #view tidak bergulir di desktop, isi dibagi flex/grid (ui.css .vfit).
+// LAYAR PENUH: menu memanggil T.fit() saat digambar -> #view tidak bergulir di desktop/laptop/4:3 (>= 900 x 600) dan layar potret
+// (>= 700 x 900), isi dibagi flex/grid (ui.css .vfit, susunan potret di hud.css). Ponsel / jendela pendek: bertumpuk.
 T.fit=(on=true,cls)=>{const v=document.getElementById('view');if(!v)return;v.classList.toggle('vfit',!!on);if(cls)v.classList.add(cls)};
-T.fitOn=()=>matchMedia('(min-width:1100px) and (min-height:600px)').matches&&!!document.querySelector('#view.vfit');
+T.FIT_MQ='(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px)';
+T.fitOn=()=>matchMedia(T.FIT_MQ).matches&&!!document.querySelector('#view.vfit');
 // Skala UI (satu "piksel desain" --u, lihat ui.css) untuk ukuran huruf grafik ECharts.
 T.us=1;
 T.measureScale=()=>{try{const d=document.createElement('div');d.style.cssText='position:absolute;visibility:hidden;width:calc(100*var(--u));height:1px';document.body.append(d);const w=d.getBoundingClientRect().width;d.remove();if(w>0)T.us=Math.max(.85,Math.min(1.25,w/100))}catch(e){}};

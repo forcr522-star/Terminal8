@@ -9,20 +9,23 @@ function arc(a,b,n=24){
 T.Views.supply=function(root){
   let cc='US',flow='X',pairCode=null;
   const bar=h('div',{class:'row',style:{marginBottom:'8px'}});
-  const body=h('div');root.append(bar,body);
+  // LAYAR PENUH: baris atas = peta rute | peringkat mitra | analisis pasangan (bergulir di dalam panel), baris bawah = 3 panel
+  // eksposur. Ponsel / layar pendek: bertumpuk seperti semula (tinggi tetap). Susunan di hud.css (.v-supply).
+  const body=h('div',{class:'vfill sc-v'});root.append(bar,body);T.fit(true,'v-supply');
   function go(){
     T.dispose();
     bar.replaceChildren(h('span',{class:'mut'},'REPORTER:'),T.select(T.countries.map(c=>({v:c[0],l:c[0]+' · '+c[1]})),cc,v=>{cc=v;pairCode=null;go()}),
       h('span',{class:'mut',style:{marginLeft:'8px'}},'FLOW MODE:'),T.tabs([{id:'X',label:'Exports'},{id:'M',label:'Imports'}],flow,f=>{flow=f;go()},'sm'));
     bar.lastChild.style.margin=0;
-    const wrap=h('div');body.replaceChildren(wrap);
+    const wrap=h('div',{class:'vcol vgrow sc-wrap'});body.replaceChildren(wrap);
     T.load(wrap,T.api('supply/overview',{cc,flow}),d=>{
       if(!d.partners.length){wrap.append(h('div',{class:'msg'},'Data perdagangan (BACI/OEC) tidak tersedia untuk reporter/periode ini'));return}
       const name=T.cname(cc);
-      wrap.append(h('div',{class:'grid',style:{gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',marginBottom:'8px'}},
+      wrap.append(h('div',{class:'grid sc-k',style:{gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',marginBottom:'8px'}},
         ...[['Exports',T.big(d.exports,'$')],['Imports',T.big(d.imports,'$')],['Trade balance',T.big(d.balance,'$'),T.cls(d.balance)],['Top-5 concentration',T.fmt(d.concentration,1)+'%'],['Partners',d.partners_count],['Dataset year',d.year]].map(([l,v,c])=>h('div',{class:'kpi'},h('div',{class:'l'},l),h('div',{class:'v '+(c||''),style:{fontSize:'18px'}},v)))));
-      const g=h('div',{class:'grid resp',style:{gridTemplateColumns:'2fr 1fr',marginBottom:'8px'}});
-      const M=T.panel(`${name} ${flow==='X'?'exports':'imports'} network routes`,{np:1,bodyStyle:{height:'var(--sc-h)'}}),R=T.panel(`Partner ranking (${flow==='X'?'exports':'imports'})`,{np:1,bodyStyle:{height:'var(--sc-h)'}});
+      const g=h('div',{class:'grid resp vrow vgrow sc-a',style:{gridTemplateColumns:'2fr 1fr',marginBottom:'8px','--fg':'1.3','--mh':'calc(250*var(--u))'}});
+      const M=T.panel(`${name} ${flow==='X'?'exports':'imports'} network routes`,{np:1,grow:true,cls:'sc-map',style:{'--fg':'1.45'},bodyStyle:{height:'var(--sc-h)'}}),
+        R=T.panel(`Partner ranking (${flow==='X'?'exports':'imports'})`,{np:1,grow:true,cls:'sc-rank',style:{'--fg':'.78'},bodyStyle:{height:'var(--sc-h)'}});
       g.append(M.el,R.el);wrap.append(g);
       const mapEl=h('div',{class:'map',style:{height:'100%'}});M.body.append(mapEl);
       const map=T.map(mapEl,[25,20],2);
@@ -37,7 +40,7 @@ T.Views.supply=function(root){
         h('div',{class:'bar2',style:{marginTop:'3px'}},h('i',{style:{width:(p.value/mx*100)+'%',background:'#10b981'}})))));
       // Pasangan dagang: SEMUA mitra di daftar bisa dibuka (BACI/OEC). BACI merekonsiliasi ekspor & impor menjadi satu angka,
       // jadi yang ditampilkan adalah pangsa, peringkat, tren, ketergantungan dua arah dan produk utama — bukan "selisih mirror".
-      const P=T.panel('Bilateral pair intelligence · dependency & asymmetry',{bodyStyle:{minHeight:'150px'}});
+      const P=T.panel('Bilateral pair intelligence · dependency & asymmetry',{grow:true,cls:'sc-pair',style:{'--fg':'1.4',gridColumn:'1/-1'},bodyStyle:{minHeight:'150px'}});
       const opts=d.partners.map(p=>({v:p.oid,l:p.name}));
       const pct=v=>v==null?'n/a':T.fmt(v,1)+'%';
       const yoy=v=>v==null?'':' · '+(v>=0?'+':'')+T.fmt(v,1)+'% YoY';
@@ -75,9 +78,9 @@ T.Views.supply=function(root){
             series:[{name:`${cc} → ${nm}`,type:'bar',data:x.trend.map(t=>t.exports),itemStyle:{color:'#46d9ff'}},{name:`${nm} → ${cc}`,type:'bar',data:x.trend.map(t=>t.imports),itemStyle:{color:'#f5b544'}}]});
         }).catch(e=>P.body.replaceChildren(head(),h('div',{class:'msg err'},e.message)));
       }};
-      wrap.append(P.el);pair.go();
-      const g2=h('div',{class:'grid resp',style:{gridTemplateColumns:'1fr 1fr 1fr',marginTop:'8px'}});
-      const B=T.panel('Partner bubble exposure',{bodyStyle:{height:'300px',padding:'4px'}}),H=T.panel('Partner exposure heatmap',{np:1,bodyStyle:{height:'300px'}}),S=T.panel('Trade by sector (HS2)',{bodyStyle:{height:'300px',padding:'4px'}});
+      g.append(P.el);pair.go();                  // layar penuh: kolom ke-3 baris atas; bertumpuk: selebar penuh di bawah peta
+      const g2=h('div',{class:'grid resp vrow vgrow sc-b',style:{gridTemplateColumns:'1fr 1fr 1fr',marginTop:'8px','--fg':'1','--mh':'calc(200*var(--u))'}});
+      const B=T.panel('Partner bubble exposure',{grow:true,bodyStyle:{height:'300px',padding:'4px'}}),H=T.panel('Partner exposure heatmap',{np:1,grow:true,bodyStyle:{height:'300px'}}),S=T.panel('Trade by sector (HS2)',{grow:true,bodyStyle:{height:'300px',padding:'4px'}});
       g2.append(B.el,H.el,S.el);wrap.append(g2);
       const bb=T.chartBox();B.body.append(bb);
       T.chart(bb,{tooltip:{backgroundColor:'#07090c',textStyle:{color:'#e6e1d3'},formatter:p=>`${p.data.name}<br>${T.big(p.data.v,'$')}`},series:[{type:'graph',layout:'force',force:{repulsion:90,gravity:.08},roam:false,label:{show:true,color:'#d1fae5',fontSize:10},itemStyle:{color:'rgba(16,185,129,.25)',borderColor:'#10b981'},

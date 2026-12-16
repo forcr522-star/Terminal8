@@ -11,7 +11,7 @@ import re
 from terminal import config
 
 WEB = pathlib.Path(config.WEB_DIR)
-SHEETS = ("style.css", "ui.css")          # urutan dimuat di index.html (yang terakhir menang)
+SHEETS = ("style.css", "ui.css", "hud.css")   # urutan dimuat di index.html (yang terakhir menang)
 
 
 def _css(name):

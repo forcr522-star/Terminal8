@@ -360,6 +360,23 @@ T.liveTV=function(opts={}){
 // dinding dipersempit proporsional (video "cover" terpotong). fill=true (menu LIVE): sisa lebar dibagi ke dinding, tetapi
 // paling banyak `grow` (default 9%) agar video terpotong <= 8% (sisa kecil jadi margin, bukan potongan besar).
 // Skor = luas layar x (1 - porsi terpotong)^2 -> susunan tanpa potongan selalu menang. Hasil langsung diterapkan (kecuali dry).
+// Layar POTRET: lebar & tinggi dinding ditentukan tata letak (grid CSS), bukan dihitung dari tinggi baris. Pilih susunan
+// (kolom x baris) dengan skor terbaik untuk kotak dinding yang sebenarnya (skor sama dengan T.wallFit).
+T.wallBox=p=>{
+  if(!p||p.classList.contains('min')||p.style.display==='none')return null;
+  const n=p._camN?p._camN():(p._ltvN?p._ltvN():4);
+  const head=(p.querySelector('.ph')||{}).offsetHeight||34,pad=12,gap=6,W=p.clientWidth,H=p.clientHeight;
+  const cs=n>=4?[[2,2],[4,1],[1,4]]:n===3?[[3,1],[2,2],[1,3]]:n===2?[[2,1],[1,2]]:[[1,1]];
+  let best=null;
+  for(const [c,r] of cs){
+    const tw=(W-pad-(c-1)*gap)/c,th=(H-head-pad-(r-1)*gap)/r;if(tw<=20||th<=20)continue;
+    const crop=tw/th>16/9?1-th/(tw*9/16):1-tw/(th*16/9),score=c*r*tw*th*Math.pow(1-crop,2);
+    if(!best||score>best.score)best={c,r,score};
+  }
+  const ap=p._camApply||p._ltvApply;if(best&&ap)ap(best.c,best.r);
+  return best;
+};
+T.PORTRAIT_MQ='(orientation:portrait) and (min-width:700px) and (min-height:900px)';
 T.wallFit=(walls,H,Wmax,o={})=>{
   const GAP=o.gap0!=null?o.gap0:8,pad=12,gap=6,grow=o.grow!=null?o.grow:1.09;
   const opt=walls.map(p=>{

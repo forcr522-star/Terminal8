@@ -1267,7 +1267,7 @@ table.t td.nil{color:#3d434f;cursor:help}
  .dashfs{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"nb nb" "tv tv" "glob feed" "mo cot" "cm bond" "ev cat" "gpr reg"}
  .dashfs>.da-glob,.dashfs>.da-feed{height:440px}
 }
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
  #view:has(.dashfs){overflow:hidden}
  .dashfs{height:100%;grid-template-columns:minmax(0,1.05fr) minmax(0,1.05fr) minmax(0,1.2fr) minmax(0,.95fr);
    grid-template-rows:auto minmax(0,1fr) minmax(0,1fr) minmax(0,.86fr) minmax(0,.86fr);
@@ -1309,7 +1309,7 @@ table.t td.nil{color:#3d434f;cursor:help}
  .dashfs .da-cat table.t th:nth-child(2),.dashfs .da-cat table.t td:nth-child(2){display:none}
  .dashfs .da-cat table.t td{white-space:normal}
 }
-@media(min-width:1100px) and (max-width:1399px) and (min-height:600px){
+@media(min-width:900px) and (max-width:1399px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (max-width:1399px) and (min-height:900px){
  .dashfs .ltv-volw{display:none}
  .dashfs .ltv .ph>span:first-child{flex:none}
 }
@@ -1325,7 +1325,7 @@ table.t td.nil{color:#3d434f;cursor:help}
 .gpr-tag{font:700 8.5px/1 var(--sans);letter-spacing:.1em;padding:3px 6px;border-radius:4px;color:#1a1206;background:var(--warn)}
 .gpr-late{opacity:.7}
 .gpr-spark svg{width:100%;max-width:100%;display:block}
-@media(min-width:1100px) and (min-height:600px){.dashfs .gpr-st{display:none}.dashfs .gpr-spark svg{height:40px}}
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){.dashfs .gpr-st{display:none}.dashfs .gpr-spark svg{height:40px}}
 
 /* berita baru dari stream realtime (Live Feed dashboard) */
 .feed.feed-new{animation:feednew 5s ease-out both}

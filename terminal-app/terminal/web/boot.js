@@ -23,6 +23,12 @@ rin.append(h('div',{class:'rail-foot'},
   h('button',{title:'Watchlist & price alert',onclick:()=>{rail.classList.remove('open');T.openWatch()}},h('span',{class:'ico',html:T.ICONS.star}),h('span',{class:'lbl'},'WATCHLIST')),
   h('button',{title:'Kalkulator ukuran posisi',onclick:()=>{rail.classList.remove('open');T.openCalc()}},h('span',{class:'ico',html:T.ICONS.calc}),h('span',{class:'lbl'},'POSITION SIZE'))));
 rail.append(rin);
+// Rail desktop melebar hanya saat penunjuk BENAR-BENAR bergerak di atasnya (kelas .hov): kursor yang kebetulan diam di tepi
+// kiri saat halaman dimuat tidak membuat panel label menutupi konten. Setelah memilih menu, rail menutup sampai penunjuk keluar.
+let railShut=false;
+rail.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&!railShut&&!rail.classList.contains('hov'))rail.classList.add('hov')});
+rail.addEventListener('pointerleave',()=>{railShut=false;rail.classList.remove('hov')});
+rail.addEventListener('click',e=>{if(e.target.closest('a[data-id],.rail-foot button')){railShut=true;rail.classList.remove('hov')}});
 const scrim=h('div',{id:'scrim',onclick:()=>rail.classList.remove('open')});document.body.append(scrim);
 document.getElementById('burger').onclick=()=>rail.classList.toggle('open');
 // ---------------------------------------------------------------- pindah menu: motion
@@ -54,6 +60,7 @@ function render(mod){
   const on=rail.querySelector(`a[data-id="${mod[0]}"]`);
   rail.querySelectorAll('a[data-id]').forEach(a=>a.classList.toggle('on',a===on));moveInd(on);
   title.textContent=mod[2];eyebrow.textContent=T.groupOf(mod[0]);
+  if(T.fsSync)T.fsSync();
   const tw=document.getElementById('titlewrap');tw.classList.remove('swap');void tw.offsetWidth;tw.classList.add('swap');
   document.title=mod[2].charAt(0)+mod[2].slice(1).toLowerCase()+' · Terminal';
   cascade();
@@ -182,6 +189,41 @@ T.confirmLogout=()=>{
   const m=T.modal('LOGOUT',body,'logoutm');setTimeout(()=>go.focus(),30);
 };
 if(window.__AUTH!==false){lo.style.display='';lo.onclick=T.confirmLogout}
+// ---------------------------------------------------------------- LAYAR PENUH global (setiap menu, rasio layar berapa pun)
+// Tombol di bar atas: sidebar, bar atas, ticker, bar peringatan & strip disembunyikan -> menu aktif memenuhi seluruh layar,
+// ditambah layar penuh browser (Fullscreen API) bila tersedia. Bilah tipis gaya konsol di atas berisi jalur menu, pindah menu,
+// jam, dan tombol keluar. Esc (keluar layar penuh browser) juga mengakhiri mode ini. Tetap aktif saat pindah menu.
+{
+  const IN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const OUT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  const fsb=h('button',{id:'tb-fs',class:'tbb',type:'button',title:'Fokus layar penuh — menu ini memenuhi seluruh layar (Esc / KELUAR untuk kembali)','aria-label':'Fokus layar penuh',
+    onclick:()=>T.fullMode()},h('span',{html:IN}));
+  document.getElementById('top').insertBefore(fsb,lo);
+  const sel=h('select',{class:'fsm-nav',title:'Pindah menu','aria-label':'Pindah menu',onchange:e=>{location.hash='#'+e.target.value}},
+    ...T.modules.map(m=>h('option',{value:m[0]},m[2])));
+  const path=h('span',{class:'fsm-path'}),clk=h('b',{class:'fsm-clk'});
+  const bar=h('div',{id:'fsbar'},h('i',{class:'fsm-logo'}),path,h('span',{class:'sp'}),sel,clk,
+    h('button',{class:'fsm-x',type:'button',title:'Keluar dari layar penuh (Esc)',onclick:()=>T.fullMode(false)},'✕ KELUAR'));
+  document.getElementById('main').prepend(bar);
+  const isOn=()=>document.body.classList.contains('fsm');
+  T.fsSync=()=>{const id=T.curMod||'dashboard',m=T.modules.find(x=>x[0]===id);path.textContent='~/'+T.groupOf(id)+'/'+(m?m[2]:id);sel.value=id};
+  T.fullMode=on=>{
+    if(on==null)on=!isOn();
+    if(on===isOn())return;
+    document.body.classList.toggle('fsm',on);
+    fsb.classList.toggle('on',on);fsb.replaceChildren(h('span',{html:on?OUT:IN}));
+    fsb.title=on?'Keluar dari layar penuh (Esc)':'Fokus layar penuh — menu ini memenuhi seluruh layar (Esc / KELUAR untuk kembali)';
+    T.fsSync();clk.textContent=new Date().toLocaleTimeString('en-GB');
+    try{
+      const de=document.documentElement;
+      if(on&&!document.fullscreenElement&&de.requestFullscreen)de.requestFullscreen({navigationUI:'hide'}).catch(()=>{});
+      if(!on&&document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
+    }catch(e){}
+    requestAnimationFrame(()=>dispatchEvent(new Event('resize')));       // grafik/peta/globe menyesuaikan ukuran baru
+  };
+  document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&isOn())T.fullMode(false)});
+  setInterval(()=>{if(isOn())clk.textContent=new Date().toLocaleTimeString('en-GB')},1000);
+}
 nav();showBad();
 T.rawFetch('me',null,{bg:true}).then(d=>{const r=d&&d.role==='admin'?'admin':'user';if(r!==T.role){T.role=r;nav()}showBad()}).catch(()=>{});
 })();

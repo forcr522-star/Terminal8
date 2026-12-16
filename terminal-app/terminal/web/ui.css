@@ -185,7 +185,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .kpi .v{font:500 calc(26*var(--u))/1.1 var(--mono);letter-spacing:-.015em;margin:calc(7*var(--u)) 0 calc(4*var(--u))}
 .kpi .s{font-size:calc(11.2*var(--u));color:#6f7c92}
 /* layar pendek (laptop 1366x768 / 1536x864): kartu KPI lebih ringkas agar panel & grafik di bawahnya tetap utuh */
-@media(min-width:1100px) and (min-height:600px) and (max-height:780px){
+@media(min-width:900px) and (min-height:600px) and (max-height:780px){
   .vfit .kpi{padding:calc(8*var(--u)) calc(14*var(--u))}
   .vfit .kpi .l{min-height:0}
   .vfit .kpi .v{font-size:calc(22*var(--u));margin:calc(4*var(--u)) 0 calc(2*var(--u))}
@@ -218,14 +218,15 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 @media(prefers-reduced-motion:reduce){.panel>.ph::after,.panel::before{transition:none}.kpi,.kpi:hover{transition:none;transform:none}}
 
 /* =====================================================================================================================
-   LAYAR PENUH: menu yang memanggil T.fit() menandai #view dengan .vfit. Di desktop (>= 1100 x 600) #view tidak lagi
+   LAYAR PENUH: menu yang memanggil T.fit() menandai #view dengan .vfit. Di layar lanskap >= 900 x 600 (desktop, laptop, 4:3)
+   dan layar potret >= 700 x 900 (tablet / monitor tegak; susunan potret di hud.css) #view tidak lagi
    bergulir: menu dibagi dengan flex/grid sampai memenuhi tinggi layar. Utilitas:
      .vfill  anak langsung #view yang mengambil sisa tinggi       .vgrow  anak yang mengambil sisa tinggi di wadahnya
      .vcol   wadah flex kolom pengisi                            .vrow   wadah flex baris pengisi
      .pb.fx  body panel bertinggi tetap (--h) di ponsel; di desktop meregang mengikuti panelnya (min --mh)
      .vshrink panel setinggi isinya, boleh menyusut (isi bergulir) agar baris grafik di bawahnya tetap utuh
    ===================================================================================================================== */
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   #view.vfit{display:flex;flex-direction:column;overflow:hidden;gap:0}
   #view.vfit>*{flex:none;min-height:0}
   #view.vfit>.vfill{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
@@ -249,7 +250,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   .vfit .panel.vshrink>.pb{flex:1 1 auto;min-height:0;overflow:auto}
   .vfit [data-fh]{height:auto!important}
 }
-@media(max-width:1099px),(max-height:599px){
+@media(max-width:899px) and (orientation:landscape),(max-width:699px),(max-width:899px) and (max-height:899px),(max-height:599px){
   .vgrid{display:grid;gap:var(--gap)}
   .vgrid>.panel>.pb.fx{height:var(--h,300px)}
 }
@@ -272,7 +273,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   .dash-top>.da-glob,.dash-top>.da-feed{height:440px}
   .dash-bot{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .dashfs{height:100%;min-height:0}
   .vfit .dash-top{display:flex;flex:1.14 1 0;min-height:0}
   .vfit .dash-top>.da-tv{flex:none;width:50%;margin:0}
@@ -302,7 +303,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .ltv-tile .ltv-bar b{font-size:calc(11.6*var(--u));text-shadow:0 1px 2px #000}
 .ltv-tile .ltv-spk,.ltv-tile .ltv-yt{background:rgba(6,9,14,.72);border-color:rgba(255,255,255,.14);backdrop-filter:blur(4px)}
 .ltv-tile .ltv-fb{z-index:1}
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .dashfs .ltv-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
   .vfit .dashfs .ltv-grid.n2{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
   .vfit .dashfs .ltv-grid.n1{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
@@ -330,9 +331,9 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .gpr-st b{font:500 calc(11.4*var(--u))/1 var(--mono);color:#d8d3c6}
 .gpr-when{font-size:calc(10.6*var(--u))}
 .gpr-chart{position:relative;flex:1 1 0;min-height:calc(70*var(--u));margin:0 -4px -2px}
-@media(max-width:1099px),(max-height:599px){.gpr-chart{height:calc(150*var(--u));flex:none}}
-@media(min-width:1100px) and (min-height:600px){.dashfs .gpr-st{display:grid}.vfit .dashfs .gpr-basis{display:none}}
-@media(max-width:1500px) and (min-width:1100px){.vfit .dashfs .gpr-st{display:none}}
+@media(max-width:899px) and (orientation:landscape),(max-width:699px),(max-width:899px) and (max-height:899px),(max-height:599px){.gpr-chart{height:calc(150*var(--u));flex:none}}
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){.dashfs .gpr-st{display:grid}.vfit .dashfs .gpr-basis{display:none}}
+@media(max-width:1500px) and (min-width:700px){.vfit .dashfs .gpr-st{display:none}}
 
 /* header LIVE NEWS TV menyesuaikan lebar panelnya (container query): kontrol sekunder jadi ikon / disembunyikan */
 .ltv{container-type:inline-size;container-name:ltv}
@@ -372,7 +373,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 /* ---------------------------------------------------------------- grid pengisi (T.fgrid) */
 .vgrid.fg{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--mcol,420px)),1fr))}
 .vgrid.fg>.panel>.pb.fx{height:var(--h,300px)}
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .vgrid.fg{grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr))}
   .vfit .vgrid.fg>*{grid-column:span var(--span)}
   .vfit .vgrid.fg>.panel>.pb.fx{height:auto}
@@ -383,7 +384,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
    Warna = tampilan panel kaca sebelumnya di atas latar gelap, jadi nuansanya tetap sama. */
 .board{gap:var(--gap)}
 .board>.col{background:linear-gradient(180deg,#131b28,#0d131e 160px,#0b1019) padding-box,var(--edge) border-box}
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .sq{height:auto;min-height:0}
   /* FEEDS: dulu 12 panel dijejalkan ke 3 baris setinggi layar (±260 px di 1080p) padahal .col bertinggi tetap 360 px,
      sehingga tiap panel menimpa panel di bawahnya. Kini papan bergulir sendiri (bilah statistik + cari tetap di atas) dan
@@ -400,7 +401,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 @container feeds (min-height:1100px){.vfit .board>.col{height:calc((100cqh - 2*var(--gap))/3)}}
 
 /* panel di dalam baris/kolom pengisi: batas tinggi lama (max-height) dilepas, isi bergulir di dalam panel */
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .vgrow>.panel>.pb,.vfit .panel.vgrow>.pb,.vfit .vgrid>.panel>.pb{max-height:none!important}
   .vfit .grid.vgrow{grid-auto-rows:minmax(0,1fr)}
   .vfit .grid.vgrow>.panel{min-height:0;overflow:hidden}
@@ -412,15 +413,15 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .rbanner{display:flex;gap:calc(10*var(--u));align-items:baseline;flex-wrap:wrap;margin:calc(2*var(--u)) 0 calc(6*var(--u));padding:calc(7*var(--u)) calc(11*var(--u));
   border-radius:9px;border:1px solid rgba(76,201,240,.32);background:linear-gradient(90deg,rgba(76,201,240,.11),rgba(76,201,240,.02));font-size:calc(11.4*var(--u));color:#cfe9f6;line-height:1.45}
 .rbanner b{font:700 calc(9.4*var(--u))/1 var(--sans);letter-spacing:.16em;color:#7dd3fc;white-space:nowrap}
-@media(min-width:1100px) and (min-height:600px){.vfit .retailgrid{height:auto}}
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){.vfit .retailgrid{height:auto}}
 
 /* SUPPLY CHAIN: peta rute + ranking mengisi layar pertama (halaman analisa panjang tetap bergulir) */
 :root{--sc-h:380px}
-@media(min-width:1100px) and (min-height:600px){:root{--sc-h:clamp(380px,calc(100vh - 372px),720px)}}
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){:root{--sc-h:clamp(380px,calc(100vh - 372px),720px)}}
 
 /* MARKET & FUTURES di ponsel/tablet: dua panel bertumpuk dulu berbagi satu tinggi layar (100vh) -> grafik harga & kurva
    term structure terpotong di ponsel. Kini tiap panel punya tinggi sendiri dan halaman bergulir seperti menu lain. */
-@media(max-width:1099px),(max-height:599px){
+@media(max-width:899px) and (orientation:landscape),(max-width:699px),(max-width:899px) and (max-height:899px),(max-height:599px){
   #view.v-market .grid.resp,#view.v-futures .grid.resp{height:auto!important;min-height:0!important}
   #view.v-market .grid.resp>.panel:first-child{height:440px}
   #view.v-market .grid.resp>.panel:last-child{height:auto;min-height:400px}
@@ -428,14 +429,14 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 }
 
 /* HEATMAP: di desktop tinggi grid = tinggi layar (dulu min. 520px: 44px bawah terpotong di layar 1280x650) */
-@media(min-width:1100px) and (min-height:600px){.hf{min-height:0}}
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){.hf{min-height:0}}
 
 /* THINKING: panel samping lebih lega di layar lebar, teks tidak menempel tepi */
 @media(min-width:1100px){.think{grid-template-columns:minmax(0,1fr) clamp(200px,16vw,300px)}}
 .think-world .think-wl,.think-log .think-line{padding-left:calc(10*var(--u));padding-right:calc(10*var(--u))}
 
 /* QUANT · seasonality: 12 sel bulan memenuhi panel */
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .qs-months{height:100%;box-sizing:border-box;grid-template-rows:repeat(2,minmax(0,1fr))}
   .vfit .qs-months>.cell{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px}
   /* panel KPI samping: kartu dibagi rata setinggi panel (tanpa ruang kosong di bawah) */
@@ -450,7 +451,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 /* =====================================================================================================================
    SIGNAL · board, INSIDE/ANALISIS, kartu konsensus & fib
    ===================================================================================================================== */
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   #view.vfit>.sg,#view.vfit>.sgi{flex:1 1 0;min-height:0;height:auto}
   .vfit .sgi{grid-template-rows:auto minmax(200px,auto) minmax(0,1fr)}
   .vfit .sg{grid-template-rows:auto minmax(0,1fr) auto clamp(130px,22vh,260px)}
@@ -502,7 +503,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .sgi-det{min-width:0}
 .sgi-det>.sg-empty:first-child{padding-top:4px}
 @media(max-width:1099px){.sgi-split{grid-template-columns:minmax(0,1fr)}.sgi-split .one-mini{height:300px}}
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .sgi-res .pb{display:flex;flex-direction:column;overflow:hidden}
   .vfit .sgi-res .pb>.ttl{flex-shrink:0}
   .vfit .sgi-split{flex:1 1 0;min-height:0}
@@ -658,7 +659,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .dash-live button.on{color:var(--acc-ink);background:var(--acc)}
 .dash-live button:not(.on):hover{color:var(--txt);background:rgba(255,255,255,.03)}
 @media(min-width:700px){.dash-top>.da-cam{grid-column:1/-1}}
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .dash-top>.da-cam{flex:none;width:30%;margin:0}
   .dashfs .lcam .ltv-body{padding:6px}
 }
@@ -683,7 +684,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .live-bot{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr)}
 .live-bot>.panel{height:calc(380*var(--u))}
 @media(min-width:900px){.live-bot{grid-template-columns:repeat(2,minmax(0,1fr))}.live-bot>.lv-cat{grid-column:1/-1}}
-@media(min-width:1100px) and (min-height:600px){
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
   .vfit .livefs{height:100%;min-height:0}
   .vfit .live-top{display:flex;flex:1.5 1 0;min-height:0;justify-content:center;gap:var(--gap)}
   .vfit .live-bot{flex:1 1 0;min-height:0;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) minmax(0,1.15fr);grid-template-rows:minmax(0,1fr)}
@@ -706,7 +707,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   .vfit .livefs .ltv .ph,.vfit .geo-right .ltv .ph{flex-wrap:nowrap;overflow:hidden;padding:5px 9px}
   .vfit .livefs .ltv .ph>span:first-child,.vfit .geo-right .ltv .ph>span:first-child{white-space:nowrap;flex:none}
 }
-@media(max-width:1099px),(max-height:599px){.lcam.lst .ltv-body{min-height:440px}}
+@media(max-width:899px) and (orientation:landscape),(max-width:699px),(max-width:899px) and (max-height:899px),(max-height:599px){.lcam.lst .ltv-body{min-height:440px}}
 /* indeks hotspot */
 .lv-idx>.pb,.lv-det>.pb{overflow:auto}
 .hx-list{display:flex;flex-direction:column}
@@ -921,7 +922,7 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .geo-v:fullscreen>.vgrow,.geo-v:fullscreen>.ge-host{flex:1 1 0!important;height:auto!important;min-height:0!important}
 /* wadah GOD EYES: mengisi seluruh sisa tinggi menu di semua rasio layar */
 .ge-host{position:relative;flex:1 1 0;min-height:420px;height:calc(100dvh - 200px);background:#020306;overflow:hidden;border:1px solid rgba(70,217,255,.18)}
-@media(min-width:1100px) and (min-height:600px){.vfit .ge-host{height:auto;min-height:0}}   /* layar penuh desktop: tinggi dari flex */
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){.vfit .ge-host{height:auto;min-height:0}}   /* layar penuh desktop: tinggi dari flex */
 .ge-load,.ge-fail{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;
   background:repeating-linear-gradient(0deg,rgba(70,217,255,.035) 0 1px,transparent 1px 3px),#020306;color:#7f93a6;font:12px/1.5 var(--mono);z-index:1}
 .ge-load b,.ge-fail b{color:#46d9ff;font:700 15px/1.2 var(--disp,var(--sans));letter-spacing:.24em}

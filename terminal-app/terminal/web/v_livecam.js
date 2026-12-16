@@ -501,6 +501,11 @@ T.Views.live=function(root){
     if(!top.isConnected)return;
     const all=[cam,tv].filter(Boolean);
     if(!T.fitOn()){top.style.removeProperty('flex');all.forEach(p=>{p.style.removeProperty('width');const ap=p._camApply||p._ltvApply;ap&&ap(null)});return}
+    // Layar POTRET: dua dinding bertumpuk selebar layar (CAM di atas, TV di bawah), panel indeks/zona/katalog di bawahnya.
+    if(matchMedia(T.PORTRAIT_MQ||'(orientation:portrait) and (min-width:700px) and (min-height:900px)').matches&&T.wallBox){
+      lastKey='';top.style.flex='1.55 1 0';all.forEach(p=>p.style.removeProperty('width'));
+      requestAnimationFrame(()=>all.forEach(T.wallBox));return;
+    }
     const tot=fs.clientHeight,W=top.clientWidth;if(!tot||!W)return;
     const gap=parseFloat(getComputedStyle(fs).rowGap)||8,gx=parseFloat(getComputedStyle(top).columnGap)||8;
     const ws=all.filter(p=>p.style.display!=='none');

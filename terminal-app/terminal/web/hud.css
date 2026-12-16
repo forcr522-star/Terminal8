@@ -1,0 +1,227 @@
+/* =====================================================================================================================
+   UI v5 · "GOD'S EYE CONSOLE"
+   Lapisan tampilan terakhir (dimuat sesudah style.css & ui.css): gaya konsol operasi ala gods-eye-view —
+   SUDUT TAJAM di semua elemen (tanpa radius), garis rambut sian, braket sudut di setiap panel, label & judul memakai huruf
+   MONO huruf besar (tampilan "programming"), latar hitam berkisi halus. Hanya CSS: kelas komponen, struktur DOM, dan
+   logika menu tidak berubah. Tanpa backdrop-filter di panel (tetap ringan untuk RDP/VPS).
+   ===================================================================================================================== */
+:root{
+  --r:0px;
+  --disp:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --hc:#46d9ff;                                   /* sian HUD (garis, braket, fokus) */
+  --hl:rgba(70,217,255,.16);--hl2:rgba(70,217,255,.34);--hl3:rgba(70,217,255,.62);
+  --hbg:rgba(5,9,15,.9);--hbg2:rgba(8,13,21,.94);
+  --brk:rgba(70,217,255,.55);                     /* warna braket sudut panel */
+  --brk-hot:rgba(245,181,68,.95);
+  --bl:calc(9*var(--u));                          /* panjang lengan braket */
+  /* braket 4 sudut sebagai lapisan background (tidak memakai ::before/::after yang sudah dipakai komponen lain) */
+  --brackets:
+    linear-gradient(var(--bc,var(--brk)),var(--bc,var(--brk))) 0 0/var(--bl) 1px no-repeat border-box,
+    linear-gradient(var(--bc,var(--brk)),var(--bc,var(--brk))) 0 0/1px var(--bl) no-repeat border-box,
+    linear-gradient(var(--bc,var(--brk)),var(--bc,var(--brk))) 100% 0/var(--bl) 1px no-repeat border-box,
+    linear-gradient(var(--bc,var(--brk)),var(--bc,var(--brk))) 100% 0/1px var(--bl) no-repeat border-box,
+    linear-gradient(var(--bc,var(--brk)),var(--bc,var(--brk))) 0 100%/var(--bl) 1px no-repeat border-box,
+    linear-gradient(var(--bc,var(--brk)),var(--bc,var(--brk))) 0 100%/1px var(--bl) no-repeat border-box,
+    linear-gradient(var(--bc,var(--brk)),var(--bc,var(--brk))) 100% 100%/var(--bl) 1px no-repeat border-box,
+    linear-gradient(var(--bc,var(--brk)),var(--bc,var(--brk))) 100% 100%/1px var(--bl) no-repeat border-box;
+}
+
+/* ---------------------------------------------------------------- 1. tanpa sudut bulat (semua elemen, termasuk gaya inline JS) */
+*,*::before,*::after{border-radius:0!important}
+/* pengecualian bermakna: simbol legenda peta yang memang bulat (penanda titik di globe) */
+.lgd i[style*="border-radius:50%"]{border-radius:50%!important}
+
+/* ---------------------------------------------------------------- 2. latar: hitam pekat + kisi rambut (blueprint) */
+body::before{background:
+    radial-gradient(60% 50% at 50% -10%,rgba(70,217,255,.07),transparent 70%),
+    radial-gradient(40% 40% at 0% 0%,rgba(245,181,68,.06),transparent 70%),
+    linear-gradient(180deg,#03060a,#020408 60%,#03050a)}
+body::after{opacity:.5;background-image:
+    linear-gradient(rgba(70,217,255,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(70,217,255,.045) 1px,transparent 1px);
+  background-size:calc(32*var(--u)) calc(32*var(--u))}
+*{scrollbar-color:rgba(70,217,255,.28) transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(70,217,255,.22);border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(245,181,68,.55);background-clip:padding-box}
+:focus-visible{outline:1px solid var(--hc);outline-offset:1px}
+::selection{background:rgba(70,217,255,.3);color:#fff}
+
+/* ---------------------------------------------------------------- 3. panel: kaca gelap, garis rambut, braket sudut */
+.panel,.col,.think-panel,.think-head{border:1px solid transparent;
+  background:var(--brackets),linear-gradient(180deg,rgba(9,15,24,.94),var(--hbg) calc(120*var(--u))) padding-box,linear-gradient(var(--hl),var(--hl)) border-box;
+  box-shadow:0 0 0 1px rgba(0,0,0,.45),0 16px 36px -28px rgba(0,0,0,.95)}
+.panel:hover,.col:hover{--bc:var(--brk-hot);
+  background:var(--brackets),linear-gradient(180deg,rgba(10,17,27,.95),var(--hbg) calc(120*var(--u))) padding-box,linear-gradient(var(--hl2),var(--hl2)) border-box;
+  box-shadow:0 0 0 1px rgba(0,0,0,.45),0 18px 40px -26px rgba(0,0,0,.95),0 0 18px -10px rgba(70,217,255,.35)}
+.panel::before{left:calc(14*var(--u));right:auto;width:calc(46*var(--u));top:-1px;height:2px;opacity:.9;
+  background:linear-gradient(90deg,var(--acc),rgba(245,181,68,.15))}
+.panel:hover::before{left:calc(14*var(--u));right:auto;width:calc(110*var(--u))}
+.ph{min-height:calc(36*var(--u));padding:calc(8*var(--u)) calc(12*var(--u)) calc(7*var(--u));
+  font:600 calc(10.6*var(--u))/1.2 var(--disp);letter-spacing:.14em;text-transform:uppercase;color:#8fa3b8;
+  background:linear-gradient(90deg,rgba(70,217,255,.075),rgba(70,217,255,.02) 45%,transparent 75%);border-bottom:1px solid var(--hl)}
+.ph>span:first-child{color:#e9f3fb}
+.ph>span:first-child::before{width:calc(6*var(--u));height:calc(6*var(--u));background:var(--acc);box-shadow:0 0 8px rgba(245,181,68,.6)}
+.ph::after{background:linear-gradient(90deg,var(--hc),rgba(70,217,255,.25) 40%,transparent 70%);opacity:.75}
+.pb{scrollbar-width:thin}
+
+/* ---------------------------------------------------------------- 4. tab segmented, tombol, chip, input */
+.tabs{gap:0;padding:0;border:1px solid var(--hl2);background:rgba(4,8,13,.88);box-shadow:none}
+.tabs button{padding:calc(6*var(--u)) calc(13*var(--u));font:600 calc(10.4*var(--u))/1.2 var(--disp);letter-spacing:.1em;color:#8395aa;
+  border:0;border-right:1px solid var(--hl)}
+.tabs button:last-child{border-right:0}
+.tabs button:hover{background:rgba(70,217,255,.09);color:#e9f3fb}
+.tabs button.on{background:var(--acc);color:#120c02;box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
+.tabs.sm{padding:0}
+.tabs.sm button{padding:calc(4*var(--u)) calc(9*var(--u));font-size:calc(9.6*var(--u))}
+.btn,.sg-btn{padding:calc(6*var(--u)) calc(13*var(--u));font:600 calc(10.4*var(--u))/1.2 var(--disp);letter-spacing:.1em;
+  background:rgba(70,217,255,.035);border:1px solid var(--hl2);color:#a7b6c7}
+.btn:hover,.sg-btn:hover{border-color:var(--hl3);background:rgba(70,217,255,.1);color:#fff}
+.btn.on,.btn.on:hover{background:var(--acc);border-color:var(--acc);color:#120c02;box-shadow:0 0 0 1px rgba(245,181,68,.35),0 0 16px -6px rgba(245,181,68,.8)}
+.chip{font:600 calc(10*var(--u))/1.2 var(--disp);letter-spacing:.06em;border-color:var(--hl2);background:rgba(70,217,255,.03)}
+.chip.on{background:rgba(245,181,68,.16);border-color:rgba(245,181,68,.7);color:#ffe2a4}
+select,input.in{font:500 calc(12*var(--u))/1.2 var(--disp);background:rgba(3,7,12,.95);border:1px solid var(--hl2);box-shadow:none}
+select:hover,input.in:hover{border-color:var(--hl3)}
+select:focus,input.in:focus{border-color:var(--hc);box-shadow:0 0 0 1px rgba(70,217,255,.35)}
+kbd{border:1px solid var(--hl2);border-bottom-width:1px;background:rgba(70,217,255,.05);color:#8fa3b8}
+
+/* ---------------------------------------------------------------- 5. tabel, lencana, KPI, feed */
+table.t th{font:600 calc(9.4*var(--u))/1.2 var(--disp);letter-spacing:.12em;color:#6f8399;
+  background:linear-gradient(180deg,rgba(9,15,24,.99),rgba(7,12,19,.99));border-bottom:1px solid var(--hl2)}
+table.t tbody tr:nth-child(even) td{background:rgba(70,217,255,.016)}
+table.t tr.cl:hover td,table.t tbody tr:hover td{background:rgba(70,217,255,.07)}
+.badge{font:600 calc(9.2*var(--u))/1.3 var(--disp);letter-spacing:.1em;border:1px solid rgba(255,255,255,.08)}
+.kpi{border:1px solid transparent;
+  background:var(--brackets),linear-gradient(160deg,rgba(245,181,68,.06),transparent 42%) padding-box,linear-gradient(180deg,rgba(10,16,26,.96),rgba(6,10,17,.96)) padding-box,linear-gradient(var(--hl),var(--hl)) border-box;
+  box-shadow:0 14px 30px -26px rgba(0,0,0,.95)}
+.kpi:hover{transform:none;--bc:var(--brk-hot);
+  background:var(--brackets),linear-gradient(160deg,rgba(245,181,68,.09),transparent 45%) padding-box,linear-gradient(180deg,rgba(11,18,29,.97),rgba(7,11,18,.97)) padding-box,linear-gradient(var(--hl2),var(--hl2)) border-box;
+  box-shadow:0 0 16px -8px rgba(70,217,255,.35)}
+.kpi::before{height:2px;box-shadow:none}
+.kpi .l{font:600 calc(9.4*var(--u))/1.3 var(--disp);letter-spacing:.12em}
+.feed{border-bottom:1px solid rgba(70,217,255,.07)}
+.feed:hover{background:rgba(70,217,255,.05);box-shadow:inset 2px 0 0 var(--hc)}
+
+/* ---------------------------------------------------------------- 6. sidebar */
+.rail-in{background:linear-gradient(180deg,rgba(5,9,15,.97),rgba(3,6,10,.99));box-shadow:inset -1px 0 0 var(--hl),12px 0 40px -30px rgba(0,0,0,.9)}
+.rail-in::after{background:linear-gradient(180deg,transparent,rgba(245,181,68,.5) 18%,rgba(70,217,255,.45) 62%,transparent)}
+#rail a,#rail .rail-foot button{margin:calc(2*var(--u)) calc(8*var(--u));font:600 calc(10.8*var(--u))/1 var(--disp);letter-spacing:.08em;border:1px solid transparent}
+#rail a:hover,#rail .rail-foot button:hover{background:rgba(70,217,255,.07);border-color:var(--hl)}
+#rail a.brand{border:0;border-bottom:1px solid var(--hl)}
+/* rail melebar hanya bila penunjuk bergerak di atasnya (.hov dipasang boot.js), bukan karena kursor diam di tepi kiri */
+@media(hover:hover) and (min-width:901px){
+  #rail:not(.hov):hover .rail-in{width:58px;box-shadow:none;transition-delay:0s}
+  #rail:not(.hov):hover .lbl{opacity:0;transition-delay:0s}
+  #rail:not(.hov):hover .rg-t{color:transparent;transition-delay:0s}
+  #rail:not(.hov):hover .rg-t::before{opacity:1}
+}
+#rail a.brand .lbl{font:600 calc(13.6*var(--u))/1 var(--disp);letter-spacing:.22em}
+#rail a.brand .lbl small{font:500 calc(8*var(--u))/1 var(--disp);letter-spacing:.14em}
+.rg-t{font:600 calc(8.6*var(--u))/18px var(--disp);letter-spacing:.2em}
+.rail-ind{left:8px;right:8px;background:linear-gradient(90deg,rgba(245,181,68,.2),rgba(245,181,68,.04) 70%,transparent);
+  box-shadow:inset 0 0 0 1px rgba(245,181,68,.34)}
+.rail-ind::before{left:-8px;width:3px;background:var(--acc);box-shadow:0 0 12px rgba(245,181,68,.9)}
+
+/* ---------------------------------------------------------------- 7. bar atas, ticker, strip */
+#top{background:linear-gradient(180deg,rgba(6,10,16,.97),rgba(4,7,12,.95));border-bottom:1px solid var(--hl)}
+#top::after{background:linear-gradient(90deg,var(--acc),rgba(245,181,68,.18) 22%,transparent 48%,rgba(70,217,255,.2) 78%,var(--hc));opacity:.8}
+#eyebrow{font:600 calc(9*var(--u))/1 var(--disp);letter-spacing:.26em}
+#eyebrow::before{content:"~/";color:var(--dim);letter-spacing:0;margin-right:1px}
+#title{font:600 calc(17*var(--u))/1 var(--disp);letter-spacing:.08em}
+#search{font:500 calc(12*var(--u))/1 var(--disp);background:rgba(3,7,12,.92);border:1px solid var(--hl2);box-shadow:none}
+#search:hover{border-color:var(--hl3);background:rgba(70,217,255,.06);box-shadow:none}
+#search .sph::before{content:"> ";color:var(--hc)}
+.tbb{background:rgba(70,217,255,.03);border-color:var(--hl2)}
+.tbb:hover{border-color:var(--hl3);box-shadow:none;background:rgba(70,217,255,.08)}
+#clocks .ck{border-color:var(--hl);background:rgba(70,217,255,.025);font:600 calc(8.8*var(--u))/1 var(--disp);letter-spacing:.14em}
+#clocks .ck.live{border-color:rgba(47,224,165,.4);background:rgba(47,224,165,.06)}
+#logout{font:600 calc(9.4*var(--u))/1 var(--disp);letter-spacing:.14em;border-color:var(--hl2);background:rgba(70,217,255,.03)}
+#hbtn{font:600 calc(9.6*var(--u))/1 var(--disp)}
+#tickerbar{background:rgba(3,6,10,.94);border-bottom:1px solid var(--hl)}
+#ticker .tk{border-right:1px solid rgba(70,217,255,.08)}
+#ticker em{font:600 calc(10.4*var(--u))/1 var(--disp);letter-spacing:.08em}
+#alertbar b{font:600 calc(9.6*var(--u))/1 var(--disp);letter-spacing:.2em}
+#stripbar{background:rgba(3,6,10,.8);border-bottom:1px solid var(--hl)}
+#stripbar .sl{font:600 calc(9*var(--u))/1 var(--disp);letter-spacing:.2em}
+
+/* ---------------------------------------------------------------- 8. modal, laci, toast, legenda peta */
+#hmodal .box,.sg-modal .box,.tm-box{border:1px solid transparent;
+  background:var(--brackets),linear-gradient(180deg,rgba(9,15,24,.98),rgba(5,9,15,.99) 180px) padding-box,linear-gradient(var(--hl2),var(--hl2)) border-box;
+  box-shadow:0 40px 100px -30px #000,0 0 0 1px rgba(0,0,0,.5)}
+.tm-head b{font:600 calc(11.4*var(--u))/1 var(--disp);letter-spacing:.16em}
+.toast{background:rgba(5,9,15,.97);border:1px solid var(--hl2)}
+.toast b{font:600 calc(10*var(--u))/1 var(--disp);letter-spacing:.14em}
+.lgd{background:rgba(3,7,12,.88);border:1px solid var(--hl2)}
+
+/* ---------------------------------------------------------------- 9. memuat: kotak berputar (bukan lingkaran) */
+.msg.loading .spin{border-color:rgba(70,217,255,.2);border-top-color:var(--hc);border-right-color:var(--hc)}
+
+/* ---------------------------------------------------------------- 10. judul menu tidak terpotong ("DASHB…") di desktop */
+@media(min-width:901px){
+  #titlewrap{flex:none;max-width:calc(300*var(--u))}
+  #searchwrap{min-width:0}                        /* kotak cari yang menyusut (dulu lebar teks placeholder mendorong LOGOUT keluar layar) */
+  #title{font-size:calc(16*var(--u))}
+}
+@media(max-width:900px){#title{font-size:calc(13*var(--u));letter-spacing:.02em}}
+
+/* ---------------------------------------------------------------- 11. LAYAR PENUH global (boot.js T.fullMode): menu aktif memenuhi layar */
+#tb-fs.on{color:var(--acc-ink);background:var(--acc);border-color:var(--acc)}
+#fsbar{display:none}
+body.fsm #rail,body.fsm #top,body.fsm #tickerbar,body.fsm #alertbar,body.fsm #stripbar,body.fsm #scrim{display:none!important}
+body.fsm #fsbar{display:flex;align-items:center;gap:calc(10*var(--u));flex:none;height:calc(26*var(--u));padding:0 calc(10*var(--u));
+  background:rgba(3,6,10,.97);border-bottom:1px solid var(--hl);font:600 calc(9.6*var(--u))/1 var(--disp);letter-spacing:.14em;color:#8fa3b8;
+  box-shadow:inset 0 -1px 0 rgba(0,0,0,.5)}
+#fsbar .fsm-logo{flex:none;width:8px;height:8px;background:var(--hc);box-shadow:0 0 8px rgba(70,217,255,.8)}
+#fsbar .fsm-path{min-width:0;color:#e9f3fb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fsbar .sp{flex:1}
+#fsbar select{flex:none;height:calc(20*var(--u));padding:0 calc(6*var(--u));font:500 calc(10*var(--u))/1 var(--disp);max-width:44vw}
+#fsbar .fsm-clk{flex:none;color:var(--hc);font:500 calc(11*var(--u))/1 var(--mono);letter-spacing:.04em}
+#fsbar .fsm-x{flex:none;height:calc(20*var(--u));padding:0 calc(10*var(--u));background:rgba(255,92,120,.08);border:1px solid rgba(255,92,120,.45);
+  color:#ff9aa4;font:inherit;letter-spacing:.12em;cursor:pointer}
+#fsbar .fsm-x:hover{background:rgba(255,92,120,.18);color:#fff}
+@media(max-width:560px){#fsbar .fsm-clk{display:none}}
+
+/* =====================================================================================================================
+   12. TATA LETAK PENUH UNTUK SEMUA RASIO LAYAR
+   Gerbang layar penuh (.vfit) kini: lanskap >= 900 x 600 (termasuk 4:3 seperti 1024 x 768) ATAU potret >= 700 x 900 (tablet
+   tegak, monitor vertikal). Di bawah ini penyesuaian per menu agar setiap menu memenuhi layar tanpa ruang kosong & tanpa
+   panel yang tergencet. Ponsel / jendela pendek tetap bertumpuk (bergulir) seperti semula.
+   ===================================================================================================================== */
+/* ---- SUPPLY CHAIN: baris atas peta | peringkat | pasangan, baris bawah 3 panel eksposur */
+@media(min-width:900px) and (min-height:600px),(orientation:portrait) and (min-width:700px) and (min-height:900px){
+  .vfit .sc-wrap{flex:1 1 0;min-height:0}
+  .vfit .sc-a,.vfit .sc-b{display:flex}
+  .vfit .sc-a>.panel,.vfit .sc-b>.panel{min-width:0}
+  .vfit .sc-a .panel>.pb,.vfit .sc-b .panel>.pb{height:auto!important}
+  .vfit .sc-pair>.pb{overflow:auto}
+  .vfit .sc-pair .grid.resp{grid-template-columns:repeat(auto-fit,minmax(calc(210*var(--u)),1fr))!important}
+}
+@media(orientation:portrait) and (min-width:700px) and (min-height:900px){
+  .vfit .sc-a{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-template-rows:minmax(0,1.15fr) minmax(0,1fr)}
+  .vfit .sc-a>.sc-map{grid-column:1/-1}
+  .vfit .sc-a>.sc-pair{grid-column:auto!important}
+}
+/* ---- POTRET (monitor tegak, tablet tegak): baris disusun ulang supaya panel tidak tergencet ke samping */
+@media(orientation:portrait) and (min-width:700px) and (min-height:900px){
+  /* DASHBOARD: dinding LIVE selebar layar (TV 4 kolom : CAM 2 kolom, diatur v_dashboard.js), globe | live feed, 8 panel 2 x 4 */
+  .vfit .dash-top{display:grid;flex:1.3 1 0;min-height:calc(500*var(--u));grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:minmax(0,1.05fr) minmax(0,1fr)}
+  .vfit .dash-top>.da-tv,.vfit .dash-top>.da-cam{width:auto;grid-column:1/-1}
+  .vfit .dash-top>.da-glob{grid-column:1/span 3;grid-row:2}
+  .vfit .dash-top>.da-feed{grid-column:4/span 3;grid-row:2}
+  .vfit .dash-bot{min-height:calc(600*var(--u));grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr))}
+  /* LIVE: dinding CAM & TV bertumpuk selebar layar; indeks | zona, katalog selebar penuh */
+  .vfit .live-top{flex-direction:column;align-items:stretch}
+  .vfit .live-top>.ltv{flex:1 1 0;width:auto!important;min-height:0}
+  .vfit .live-bot{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr) minmax(0,.8fr)}
+  .vfit .live-bot>.lv-cat{grid-column:1/-1}
+  /* SIGNAL: satu kolom — pair (strip mendatar) · chart (sisa tinggi) · analisa · tab · order */
+  .vfit .sg{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto clamp(120px,15vh,240px);grid-template-areas:"top" "list" "chart" "tabs" "orders"}
+  .vfit .sg.user{grid-template-rows:0 auto minmax(0,1fr) auto clamp(120px,15vh,240px)}
+  .vfit .sg.one{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1.35fr) minmax(0,1fr) auto clamp(120px,14vh,220px);grid-template-areas:"top" "list" "chart" "side" "tabs" "orders"}
+  .vfit .sg.one.user{grid-template-rows:0 auto minmax(0,1fr) auto clamp(120px,15vh,240px);grid-template-areas:"top" "list" "chart" "tabs" "orders"}
+  .vfit .sg-list .pb,.vfit .sgi-list .pb{display:flex;overflow-x:auto;overflow-y:hidden;max-height:none}
+  .vfit .sg-list .sg-row{min-width:168px;flex:1 0 168px;column-gap:10px;border-bottom:0;border-right:1px solid var(--line0)}
+  .vfit .sgi{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"top" "list" "tiles" "res"}
+  /* GEOPOLITICAL RISK · GLOBAL RISK: globe di atas, feed selebar layar di bawah */
+  .vfit .geogrid{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)!important}
+}

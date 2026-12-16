@@ -215,7 +215,7 @@ GE.mount=function(box,opts={}){
   const opt=(key,label,title,fn)=>{const b=h('button',{type:'button',class:'ge-opt','data-k':key,title,onclick:()=>{M[key]=!M[key];paint();fn&&fn(M[key]);rr()}},label);const paint=()=>b.classList.toggle('on',!!M[key]);paint();return b};
   const optBox=h('div',{class:'ge-opts'},
     opt('terrain','RELIEF 3D','Relief permukaan bumi (gunung, lembah) — Terrain Tiles AWS gratis / Cesium World Terrain',()=>setTerrain()),
-    opt('b3d','GEDUNG 3D','Gedung 3D saat diperbesar (fotorealistik dengan token Cesium ion gratis; tanpa token: gedung OpenStreetMap)',()=>{photoUpdate(viewAGL());emit('b3d',M.b3d)}),
+    opt('b3d','GEDUNG 3D','Gedung 3D saat diperbesar ('+(T.role==='admin'?'fotorealistik dengan token Cesium ion gratis; tanpa token: gedung OpenStreetMap':'fotorealistik bila tersedia; selain itu gedung OpenStreetMap')+')',()=>{photoUpdate(viewAGL());emit('b3d',M.b3d)}),
     opt('roads','JALAN','Garis & nama jalan di atas citra',()=>mapBlend()),
     opt('night','SIANG/MALAM','Sisi malam bumi digelapkan menurut posisi matahari sekarang',()=>mapBlend()));
   const btn=(ic,title,fn,cls)=>h('button',{type:'button',class:'ge-b'+(cls?' '+cls:''),title,'aria-label':title,html:ic,onclick:e=>{e.stopPropagation();fn()}});
@@ -442,7 +442,7 @@ GE.mount=function(box,opts={}){
     if(!alive())return;
     if(c){Object.assign(cfg,c)}
     if(cfg.ion){try{Cesium.Ion.defaultAccessToken=cfg.ion;ionOK=true}catch(e){ionOK=false}}
-    setStat('3d',ionOK?'GEDUNG 3D: FOTOREALISTIK (Cesium ion)':'GEDUNG 3D: OpenStreetMap · fotorealistik butuh token Cesium ion gratis');
+    setStat('3d',ionOK?'GEDUNG 3D: FOTOREALISTIK (Cesium ion)':'GEDUNG 3D: OpenStreetMap'+(T.role==='admin'?' · fotorealistik butuh token Cesium ion gratis':''));
     setTerrain();mapBlend();photoUpdate(viewAGL());
     emit('config',cfg);
   });

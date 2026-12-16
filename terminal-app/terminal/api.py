@@ -901,6 +901,26 @@ async def thinking_ops():
     return ops.snapshot()
 
 
+@endpoint("thinking/graph", store=False, group="THINKING")
+async def thinking_graph():
+    """PETA SISTEM: topologi nyata terminal (sumber, host, modul, tahap, endpoint, menu, job, tabel, agent) dibaca dari kode &
+    katalog sumber. Dibangun di thread (sekali ±1 dtk, berikutnya hanya bagian dinamis). Nama sumber/host hanya untuk admin."""
+    from . import topology
+    if topology.stale():
+        return await asyncio.to_thread(topology.graph)
+    return topology.graph()
+
+
+@endpoint("thinking/flow", store=False, group="THINKING")
+async def thinking_flow(since: float = 0.0):
+    """Arus nyata sejak `since`: pemeriksaan tiap sumber berita, push Bluesky, permintaan HTTP per host/modul, hitung ulang
+    endpoint, tulis database, dorongan SSE, denyut agent. Indeks merujuk graf versi `v` (graf baru diminta bila v berubah)."""
+    from . import topology
+    if topology.stale():
+        await asyncio.to_thread(topology.graph)
+    return topology.flow(since)
+
+
 @endpoint("agent/world", store=False, group="THINKING")
 async def agent_world():
     """Konteks dunia lengkap yang dibaca agent (risiko, choke point, pelabuhan, pesawat, siber, kejadian mendadak)."""

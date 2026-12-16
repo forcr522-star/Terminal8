@@ -175,8 +175,10 @@ async def chart_me(request: Request):
     owner = owners.ADMIN if role == auth.ADMIN and not C.ADMIN_PER_IP else owners.owner_for(
         owners.client_ip(_peer(request), request.headers.get("cf-connecting-ip")))
     tok = await asyncio.to_thread(owners.token, owner) if owners.is_ip(owner) else None
-    resp = _json(dict(role=role, owner=owner, tok=tok, ip=owner[3:] if owners.is_ip(owner) else None,
-                      admin_per_ip=C.ADMIN_PER_IP, market=C.MARKET))
+    me = dict(role=role, owner=owner, tok=tok, ip=owner[3:] if owners.is_ip(owner) else None, market=C.MARKET)
+    if role == auth.ADMIN:                         # konfigurasi server (penyimpanan data admin) hanya untuk admin
+        me["admin_per_ip"] = C.ADMIN_PER_IP
+    resp = _json(me)
     if request.cookies.get(LEGACY_COOKIE):
         resp.delete_cookie(LEGACY_COOKIE, path="/", secure=_https(request), httponly=True, samesite="lax")
     return resp

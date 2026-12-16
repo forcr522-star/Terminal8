@@ -3,6 +3,7 @@ import collections
 import contextlib
 import contextvars
 import hashlib
+import sys
 import time
 import functools
 from urllib.parse import urlparse
@@ -308,9 +309,30 @@ def _safe_path(url):
     return p.netloc, (path if len(path) <= 64 else path[:63] + "…")
 
 
+SEEN_PAIRS = set()          # (host, modul peminta) yang pernah terjadi - peta sistem THINKING (dibatasi 4000 pasangan)
+
+
+def caller(skip=("terminal.http", "terminal.snapshots")):
+    """Modul terminal yang memulai permintaan ini (frame pertama di luar lapisan http), mis. "providers.yahoo". Hanya label
+    untuk peta sistem THINKING; None bila tidak terlihat (permintaan di task terpisah)."""
+    try:
+        f = sys._getframe(1)
+        for _ in range(40):
+            if f is None:
+                return None
+            n = f.f_globals.get("__name__", "")
+            if n.startswith("terminal.") and n not in skip:
+                return n[9:]
+            f = f.f_back
+    except Exception:
+        return None
+    return None
+
+
 def _note(url, r, t0, exc=None):
     try:
         host, path = _safe_path(url)
+        mod = caller()
         ms = int((time.perf_counter() - t0) * 1000)
         if r is not None:
             st = getattr(r, "status_code", None)
@@ -327,7 +349,9 @@ def _note(url, r, t0, exc=None):
         OPS["bytes"] += nb
         now = time.time()
         _REQ_T.append(now)
-        RECENT.append(dict(t=round(now, 3), host=host, path=path, st=st, ms=ms, kb=round(nb / 1024, 1)))
+        RECENT.append(dict(t=round(now, 3), host=host, path=path, st=st, ms=ms, kb=round(nb / 1024, 1), mod=mod))
+        if mod and len(SEEN_PAIRS) < 4000:
+            SEEN_PAIRS.add((host, mod))
     except Exception:
         pass
 

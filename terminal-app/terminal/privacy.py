@@ -4,7 +4,9 @@ Admin melihat semuanya. User TIDAK boleh melihat informasi internal server:
   - teks error / jenis exception / URL sumber yang gagal,
   - daftar endpoint/menu yang gagal diperbarui (popup DATA TERSIMPAN DI SERVER),
   - status per sumber data (sumber mana yang hidup / mati, channel/akun feed yang dipakai),
-  - lokasi database dan konfigurasi feed.
+  - lokasi database dan konfigurasi feed,
+  - nama teknis bagian dalam server (jalur endpoint, nama modul kode, host, tabel database, fungsi job): DISAMARKAN, bukan dihapus -
+    peta & panel THINKING tetap utuh (jumlah, kabel, arus), hanya namanya diganti nama samaran.
 Data pasar, hasil analisa, berita, dan log bot tetap tampil apa adanya.
 
 Penyaringan dilakukan di server (bukan hanya disembunyikan di tampilan) agar tidak bisa dibaca lewat /api langsung.
@@ -12,8 +14,11 @@ Respons yang tersimpan (snapshot) dipakai bersama semua pengunjung -> hasil sari
 jadi tiap versi data hanya diurai sekali.
 """
 import collections
+import hashlib
 import json
 import re
+import secrets
+import threading
 
 from . import snapshots as S
 
@@ -52,6 +57,37 @@ def clean(msg, fallback):
         return msg
     m = _EXC_PREFIX.sub("", msg).strip()
     return fallback if not m or technical(m) else m
+
+
+# ------------------------------------------------------------------------------------------------ nama samaran (USER)
+# Jalur endpoint, nama modul, host, tabel, dan fungsi job = denah bagian dalam server (bahan penyusup mencari celah). Untuk USER
+# diganti nama samaran: nomor urut per jenis, STABIL selama proses berjalan dan sama di semua respons (peta & panel THINKING
+# menyebut nama yang sama). Id simpul diganti kode acak berkunci per proses -> tidak bisa ditebak balik dari nama asli.
+_ALIAS = {}
+_ALIAS_N = collections.Counter()
+_ALIAS_LOCK = threading.Lock()
+_ID_KEY = secrets.token_bytes(16)
+
+
+def alias_no(kind, key):
+    """Nomor samaran stabil untuk (jenis, nama asli): 1, 2, 3, ... menurut urutan pertama kali terlihat."""
+    k = (kind, key)
+    n = _ALIAS.get(k)
+    if n is None:
+        with _ALIAS_LOCK:
+            n = _ALIAS.get(k)
+            if n is None:
+                _ALIAS_N[kind] += 1
+                n = _ALIAS[k] = _ALIAS_N[kind]
+    return n
+
+
+def table_alias(name):
+    return f"Tabel data {alias_no('table', str(name)):02d}"
+
+
+def opaque_id(rid):
+    return "n" + hashlib.blake2s(str(rid).encode(), key=_ID_KEY, digest_size=5).hexdigest()
 
 
 def scrub(o):
@@ -110,13 +146,17 @@ def _signal_detail_view(d):
 
 def _ops_view(d):
     """Menu THINKING (thinking/ops) untuk USER: arus kerja terminal tetap terlihat (jumlah, laju, durasi, jenis), tanpa nama/host/URL
-    sumber, status per sumber, teks error, daftar endpoint, kunci database, maupun info proses server."""
+    sumber, status per sumber, teks error, daftar endpoint, kunci database, maupun info proses server. Nama tabel database &
+    nama job yang menyebut penyedia/teknologi diganti nama samaran (tetap tampil, tidak dihapus)."""
+    from . import ops
     for j in d.get("jobs") or []:
         if isinstance(j, dict):
             j.pop("err", None)
             j.pop("running", None)
             if j.get("kind") == "stream":
                 j.pop("detail", None)
+            if isinstance(j.get("name"), str):
+                j["name"] = ops.USER_NAMES.get(j["name"], j["name"])
     h = d.get("http")
     if isinstance(h, dict):
         h.pop("pool", None)
@@ -124,11 +164,11 @@ def _ops_view(d):
                        for r in h.get("recent") or [] if isinstance(r, dict)]
     w = d.get("writes")
     if isinstance(w, dict):
-        w["recent"] = [dict(t=r.get("t"), op=r.get("op"), table=r.get("table"), rows=r.get("rows"), ms=r.get("ms"))
-                       for r in w.get("recent") or [] if isinstance(r, dict)]
+        w["recent"] = [dict(t=r.get("t"), op=r.get("op"), table=table_alias(r["table"]) if r.get("table") else None, rows=r.get("rows"),
+                            ms=r.get("ms")) for r in w.get("recent") or [] if isinstance(r, dict)]
         per = collections.Counter()
         for name, n in w.get("top") or []:
-            per[str(name).split(":", 1)[0]] += n
+            per[table_alias(str(name).split(":", 1)[0])] += n
         w["top"] = per.most_common(12)
     n = d.get("news")
     if isinstance(n, dict):
@@ -143,6 +183,98 @@ def _ops_view(d):
             n["jetstream"] = {k: js.get(k) for k in ("connected", "accounts", "posts") if k in js}
     d.pop("sources", None)
     d.pop("proc", None)
+    return d
+
+
+# Label samaran PETA SISTEM untuk USER. Tahap fungsi yang menyebut teknik/jalur internal diberi nama umum; tahap lain tetap.
+_STAGE_USER = {"h.imp": "Klien HTTP alternatif", "h.doh": "Resolusi nama cadangan", "sn.priv": "Saringan tampilan",
+               "sn.serve": "Sajikan data · hit / miss", "sn.comp": "Hitung data menu", "nn.get": "Permintaan kondisional (hemat kuota)",
+               "nn.push": "Aliran push Bluesky", "sn.evict": "Batas cache memori"}
+# modul kode -> "<peran klaster> NN"
+_MOD_USER = {"ing": "Modul ingesti", "net": "Modul jaringan", "data": "Penyedia data", "ana": "Modul analitik", "sig": "Modul sinyal",
+             "liq": "Modul likuiditas", "chart": "Modul chart", "agent": "Modul agen", "api": "Modul layanan", "store": "Modul penyimpanan",
+             "sys": "Modul sistem", "rt": "Modul realtime", "ui": "Modul tampilan", "job": "Modul job"}
+_VIEW_USER = {"v:boot": "Pemuat awal terminal", "v:core": "Inti terminal", "v:sw": "Notifikasi browser"}
+_CLUSTER_USER = {"ep": "LAYANAN DATA"}
+_CAT_USER = {"api": "LAYANAN & SNAPSHOT"}
+_NODE_DROP = ("d", "note", "path", "fn", "m", "ttl")      # docstring/komentar kode, jalur modul, nama fungsi, modul pemilik, TTL
+_KEEP_ID = ("hub:", "ag:")                                # id yang tidak membuka apa pun (gerbang sumber, agent) + "user"
+
+
+def _node_alias(n, ops):
+    rid, k = str(n.get("id") or ""), n.get("k")
+    if k == "mod":
+        return f"{_MOD_USER.get(n.get('c'), 'Modul')} {alias_no(('mod', n.get('c')), rid):02d}"
+    if k == "stage":
+        return _STAGE_USER.get(rid, n.get("l"))
+    if k == "ep":
+        sg = str(n.get("sg") or "DATA")
+        return f"{sg} · layanan {alias_no(('ep', sg), rid):02d}"
+    if k == "table":
+        return table_alias(n.get("l") or rid)
+    if k == "host":
+        return f"Host data {alias_no('host', rid):02d}"
+    if k == "job":
+        lab = n.get("l") or ""
+        if lab in ops.LABELS.values():
+            return ops.USER_NAMES.get(lab, lab)
+        return ops.USER_JOBS.get(n.get("fn") or "") or f"Job latar {alias_no('job', rid):02d}"
+    if k == "view" and not n.get("menu"):
+        return _VIEW_USER.get(rid) or f"Komponen tampilan {alias_no('view', rid):02d}"
+    return n.get("l")
+
+
+def _graph_view(d):
+    """PETA SISTEM untuk USER: struktur, jumlah, kabel, dan arus tetap utuh; nama sumber/host berita tidak dikirim; jalur endpoint,
+    nama modul, host data, tabel, fungsi job, dan tahap yang menyebut teknik internal diganti NAMA SAMARAN; keterangan modul
+    (docstring/komentar kode bisa menyebut akun feed / variabel konfigurasi) tidak dikirim; id simpul diganti kode acak."""
+    from . import ops
+    src = d.get("src")
+    if isinstance(src, dict):
+        src.pop("name", None)
+        src.pop("host", None)
+    ids = {}
+    for n in d.get("nodes") or []:
+        if not isinstance(n, dict):
+            continue
+        n["l"] = _node_alias(n, ops)
+        for x in _NODE_DROP:
+            n.pop(x, None)
+        rid = str(n.get("id") or "")
+        if rid and rid != "user" and not rid.startswith(_KEEP_ID):
+            ids[rid] = n["id"] = opaque_id(rid)
+    rt = d.get("routes")
+    if isinstance(rt, dict):                                 # rute partikel & kunci lencana memakai id samaran yang sama
+        d["routes"] = {k: [ids.get(x, x) for x in v] for k, v in rt.items() if isinstance(v, list)}
+    al = d.get("alias")
+    if isinstance(al, dict):
+        d["alias"] = {k: ids.get(v, v) for k, v in al.items()}
+    for key, names in (("clusters", _CLUSTER_USER), ("cats", _CAT_USER)):
+        for c in d.get(key) or []:
+            if isinstance(c, dict) and c.get("id") in names:
+                c["label"] = names[c["id"]]
+    return d
+
+
+def _flow_view(d):
+    """Arus PETA SISTEM untuk USER: aktivitas tetap terlihat (titik sumber mana yang diperiksa / menerbitkan, arus modul), tetapi
+    tanpa status per sumber/host/endpoint: gagal & 429 tampil sebagai pemeriksaan biasa (304), ok/ms tidak dikirim."""
+    d.pop("st", None)
+    out = []
+    for e in d.get("ev") or []:
+        if not isinstance(e, list) or not e:
+            continue
+        e = list(e)
+        if e[0] == "p" and len(e) >= 6:
+            if e[3] in (4, 5):
+                e[3] = 2
+            e[5] = 0
+        elif e[0] == "h" and len(e) >= 6:
+            e[4], e[5] = 1, 0
+        elif e[0] == "e" and len(e) >= 5:
+            e[3], e[4] = 1, 0
+        out.append(e)
+    d["ev"] = out
     return d
 
 
@@ -164,11 +296,15 @@ def _view(path, body):
         d = _signal_detail_view(d)
     elif path == "thinking/ops" and isinstance(d, dict):           # operasi terminal: tanpa sumber/host/error/kunci DB
         d = _ops_view(d)
+    elif path == "thinking/graph" and isinstance(d, dict):         # peta sistem: tanpa nama sumber/host & keterangan internal
+        d = _graph_view(d)
+    elif path == "thinking/flow" and isinstance(d, dict):          # arus peta sistem: tanpa status per sumber/host/endpoint
+        d = _flow_view(d)
     return S.encode(scrub(d))
 
 
 def needs(path, body):
-    return path in ("snapshots", "squawk", "signal/detail", "thinking/ops") or any(t in body for t in _TRIGGERS)
+    return path in ("snapshots", "squawk", "signal/detail", "thinking/ops", "thinking/graph", "thinking/flow") or any(t in body for t in _TRIGGERS)
 
 
 async def for_user(path, query, body):

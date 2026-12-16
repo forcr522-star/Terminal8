@@ -807,7 +807,8 @@ def test_user_opens_market_chart_without_login_and_data_follows_the_ip(keyed, ch
     keyed.cookies.set("terminal_chart_profile", "abc.1.2.sig", domain="testserver.local")   # cookie profil versi lama
     r = keyed.get("/api/chart/me", headers=_at("203.0.113.7"))
     me = r.json()
-    assert (me["role"], me["owner"], me["ip"], me["market"], me["admin_per_ip"]) == ("user", I1, "203.0.113.7", "futures", False)
+    assert (me["role"], me["owner"], me["ip"], me["market"]) == ("user", I1, "203.0.113.7", "futures")
+    assert "admin_per_ip" not in me                                              # konfigurasi server hanya untuk admin
     assert OW.resolve(False, "127.0.0.1", "198.51.100.2", me["tok"]) == (I1, False) and "need_profile" not in me
     assert "terminal_chart_profile" in r.headers.get("set-cookie", "") and r.headers["cache-control"] == "no-store"   # dibersihkan
     for u in OWNED_GETS:
@@ -825,7 +826,7 @@ def test_user_opens_market_chart_without_login_and_data_follows_the_ip(keyed, ch
     page = keyed.get("/", headers=USR)
     assert page.status_code == 200 and 'window.__ROLE="user"' in page.text.replace("'", '"')
     adm = keyed.get("/api/chart/me", headers=_at("203.0.113.7", ADM)).json()
-    assert (adm["role"], adm["owner"], adm["tok"], adm["ip"]) == ("admin", "admin", None, None)
+    assert (adm["role"], adm["owner"], adm["tok"], adm["ip"], adm["admin_per_ip"]) == ("admin", "admin", None, None, False)
     out = keyed.post("/logout", headers={**USR, "X-Terminal-Logout": "1"})
     assert out.status_code == 200 and "terminal_chart_profile" not in out.headers.get("set-cookie", "")
 

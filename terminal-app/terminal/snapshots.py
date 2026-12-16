@@ -11,6 +11,7 @@ Alur:
   - Snapshot yang isinya berubah menaikkan `rev` sehingga browser menyegarkan tampilan yang sedang dibuka.
 """
 import asyncio
+import collections
 import contextlib
 import contextvars
 import hashlib
@@ -297,11 +298,20 @@ def drop(k):
 
 
 # ------------------------------------------------------------------------------------------------ pembaruan
+COMPUTED = collections.deque(maxlen=600)    # (t selesai, path, ok, ms) tiap hitung endpoint - arus peta sistem THINKING (catatan saja)
+
+
 async def _compute(ep, params, force):
     t0 = time.time()
     cm = H.force_refresh() if force else contextlib.nullcontext()
-    with cm:
-        data = await ep.fn(**params)
+    ok = False
+    try:
+        with cm:
+            data = await ep.fn(**params)
+        ok = not (isinstance(data, dict) and data.get("error"))
+    finally:
+        now = time.time()
+        COMPUTED.append((round(now, 3), ep.path, ok, int((now - t0) * 1000)))
     return data, int((time.time() - t0) * 1000)
 
 

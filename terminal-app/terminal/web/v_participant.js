@@ -177,7 +177,8 @@ function retailView(box){
     const st=d.status||{};
     if(!d.rows.length){
       // Belum ada snapshot Myfxbook sama sekali: tetap tampilkan riwayat jangka panjang CFTC (langsung tersedia saat start).
-      const why=st.enabled?(st.error?'Myfxbook error: '+st.error:'Menunggu snapshot pertama Myfxbook (±5 detik setelah start, lalu tiap 20 menit)…'):'Isi MYFXBOOK_EMAIL dan MYFXBOOK_PASSWORD di .env (akun Myfxbook gratis) untuk sentimen retail Myfxbook.';
+      const why=T.role!=='admin'?(st.enabled&&!st.error?'Menunggu snapshot pertama sentimen retail (±5 detik setelah start, lalu tiap 20 menit)…':'Sentimen retail sementara belum tersedia — menampilkan riwayat jangka panjang CFTC.')
+        :st.enabled?(st.error?'Myfxbook error: '+st.error:'Menunggu snapshot pertama Myfxbook (±5 detik setelah start, lalu tiap 20 menit)…'):'Isi MYFXBOOK_EMAIL dan MYFXBOOK_PASSWORD di .env (akun Myfxbook gratis) untuk sentimen retail Myfxbook.';
       B.body.append(h('div',{class:'msg'},why));
       MEM.metric='cftc';
     }

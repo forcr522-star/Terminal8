@@ -63,7 +63,7 @@ T.Views.intel=function(root){
         k('Cek / menit',T.fmt(d.polls_min,0),`${T.fmt(d.req_s,2)} req/dtk · ${d.inflight}/${d.workers} berjalan`),
         k('Berita baru / menit',T.fmt(d.new_min,1),`${T.fmt(d.new,0)} realtime · ${T.fmt(d.backlog||0,0)} backlog awal`),
         k('Latensi deteksi',lat.p50==null?'—':lat.p50+' dtk',lat.p90==null?'rilis → terminal (median)':`p90 ${lat.p90} dtk · tier-1 ${lat.t1_p50==null?'—':lat.t1_p50+' dtk'}`));
-      if(!d.enabled)kp.prepend(h('div',{class:'msg',style:{gridColumn:'1/-1'}},'Jaringan sumber dimatikan (NEWS_NET=0) — katalog tetap ditampilkan.'));
+      if(!d.enabled)kp.prepend(h('div',{class:'msg',style:{gridColumn:'1/-1'}},admin?'Jaringan sumber dimatikan (NEWS_NET=0) — katalog tetap ditampilkan.':'Jaringan sumber sedang tidak aktif — katalog tetap ditampilkan.'));
       // arus temuan: terbaru di atas; yang baru masuk sejak pembaruan terakhir disorot
       const rows=(d.recent||[]).slice().reverse();
       L.body.replaceChildren(...(rows.length?rows.map(e=>{
@@ -127,7 +127,7 @@ T.Views.intel=function(root){
   function research(){
     const wrap=h('div',{class:'vgrow vcol'});body.replaceChildren(wrap);
     T.load(wrap,T.api('intel/research'),d=>{
-      wrap.append(h('div',{class:'panel vnone',style:{padding:'14px 16px',marginBottom:'8px'}},h('div',{style:{fontSize:'17px',fontWeight:700}},'Cross-asset research to evaluate shifts in market expectations.'),h('div',{class:'mut',style:{marginTop:'6px'}},d.llm?'Ringkasan ditulis AI lokal (Ollama, '+((d.llm_status&&d.llm_status.model)||'')+') dari headline terkini; yang belum selesai ditulis memakai ringkasan otomatis.':'Ringkasan dibuat otomatis (rule-based). Jalankan install.bat untuk memasang AI lokal (Ollama) agar narasi ditulis model.')));
+      wrap.append(h('div',{class:'panel vnone',style:{padding:'14px 16px',marginBottom:'8px'}},h('div',{style:{fontSize:'17px',fontWeight:700}},'Cross-asset research to evaluate shifts in market expectations.'),h('div',{class:'mut',style:{marginTop:'6px'}},d.llm?'Ringkasan ditulis AI lokal'+(T.role==='admin'?' (Ollama, '+((d.llm_status&&d.llm_status.model)||'')+')':'')+' dari headline terkini; yang belum selesai ditulis memakai ringkasan otomatis.':'Ringkasan dibuat otomatis (rule-based).'+(T.role==='admin'?' Jalankan install.bat untuk memasang AI lokal (Ollama) agar narasi ditulis model.':''))));
       if(!d.publications.length)wrap.append(h('div',{class:'msg'},'Belum ada publikasi'));
       const pubs=[];
       d.publications.forEach((p,i)=>pubs.push(h('div',{class:'panel rs-card',style:{padding:'12px 14px',marginBottom:'6px'}},h('div',{class:'row'},h('b',{class:'acc'},String(i+1).padStart(2,'0')),T.badge(p.asset.toUpperCase(),'TAG'),T.badge(p.impact),h('span',{class:'mut',style:{marginLeft:'auto'}},new Date(p.ts*1000).toLocaleString('en-GB'))),h('div',{style:{fontWeight:700,fontSize:'14px',margin:'6px 0'}},p.title,p.ai?h('span',{class:'badge b-TAG',style:{marginLeft:'8px'}},'AI'):null),h('div',{class:'txt'},p.body),h('div',{class:'row',style:{marginTop:'6px'}},...p.instruments.map(x=>h('span',{class:'chip'},x))))));

@@ -1,6 +1,7 @@
 import collections
 import re
 import sqlite3
+import sys
 import threading
 import time
 import json
@@ -67,6 +68,22 @@ _SQL_OP = re.compile(r"\s*(INSERT\s+OR\s+REPLACE\s+INTO|INSERT\s+OR\s+IGNORE\s+I
                      r"DROP\s+TABLE|ALTER\s+TABLE)\s+(\w+)", re.I)
 
 
+def _caller():
+    """Modul terminal yang menulis (frame pertama di luar store.py) - label peta sistem THINKING, mis. "providers.news"."""
+    try:
+        f = sys._getframe(2)
+        for _ in range(30):
+            if f is None:
+                return None
+            n = f.f_globals.get("__name__", "")
+            if n.startswith("terminal.") and n != "terminal.store":
+                return n[9:]
+            f = f.f_back
+    except Exception:
+        return None
+    return None
+
+
 def _wnote(sql, rows, t0, params=None):
     try:
         m = _SQL_OP.match(sql or "")
@@ -80,7 +97,7 @@ def _wnote(sql, rows, t0, params=None):
         WSTATS["rows"] += rows
         WSTATS["ms"] += ms
         _W_T.append(now)
-        WRITES.append(dict(t=round(now, 3), op=op, table=table, key=key, rows=rows, ms=round(ms, 1)))
+        WRITES.append(dict(t=round(now, 3), op=op, table=table, key=key, rows=rows, ms=round(ms, 1), mod=_caller()))
     except Exception:
         pass
 

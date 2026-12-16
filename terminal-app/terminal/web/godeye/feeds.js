@@ -166,7 +166,7 @@ GE.feeds.push({id:'sea',
     const S=ctx.sea={map:new Map(),ts:0};
     S.bb=scene.primitives.add(new Cesium.BillboardCollection({scene}));
     S.lb=scene.primitives.add(new Cesium.LabelCollection({scene}));
-    const row=layerRow(ctx,'sea','KAPAL','#f5b544',true,'Kapal AIS (posisi terakhir yang dilaporkan); global bila AISSTREAM_API_KEY gratis diisi',on=>{S.bb.show=S.lb.show=on;if(on)load()});
+    const row=layerRow(ctx,'sea','KAPAL','#f5b544',true,'Kapal AIS (posisi terakhir yang dilaporkan)'+(T.role==='admin'?'; global bila AISSTREAM_API_KEY gratis diisi':''),on=>{S.bb.show=S.lb.show=on;if(on)load()});
     S.bb.show=S.lb.show=row.on();
     function load(){if(!row.on()||!ctx.alive())return;
       T.api('geo/sea',{limit:4000},{bg:true,force:true}).then(d=>{if(!ctx.alive())return;

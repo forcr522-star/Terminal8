@@ -80,6 +80,9 @@ _inflight = {}
 _host_next = {}
 _mine = {}                           # id berita yang dimasukkan jaringan -> ts (untuk dipangkas setelah KEEP)
 EVENTS = deque(maxlen=400)           # log berita baru jaringan (untuk menu THINKING / panel sumber)
+# Arus per sumber untuk PETA SISTEM THINKING: (t, id sumber, kode, berita baru, ms) tiap pemeriksaan terjadwal + push Bluesky.
+# kode: 0 ada berita baru · 1 diparse tanpa baru · 2 = 304 · 3 isi sama · 4 gagal · 5 = 429. Hanya catatan, tidak mengubah jadwal.
+FLOW = deque(maxlen=4000)
 STATE = dict(started=None, loaded=0, polls=0, ok=0, n304=0, same=0, errors=0, new=0, backlog=0, bytes=0, inflight=0, catalog=None,
              built=None, error=None)
 _win = deque(maxlen=4000)            # (t, kind) kejadian polling 10 menit terakhir: laju per menit
@@ -199,6 +202,9 @@ def note_push(it, acc, seen=None):
     _mine[it["id"]] = it["ts"]
     EVENTS.append(dict(t=round(seen, 3), id=it["id"], src=f"{acc.get('name') or acc.get('handle')} (Bluesky)", kind="bsky", group=acc.get("group", "SOC"),
                        title=it["title"][:160], source=it.get("source"), lat=round(lat, 1), prio=it.get("prio") or "", tier=acc.get("tier", 3)))
+    did = acc.get("did") or next((b["d"] for b in _BSKY if b.get("h", "").lower() == str(acc.get("handle") or "").lower()), None)
+    if did:
+        FLOW.append((round(seen, 3), "bsky:" + did, 0, 1, 0))
 
 
 def counts():
@@ -653,16 +659,36 @@ async def run(sleep=asyncio.sleep):
 POLLING = {}                         # id sumber -> waktu mulai: pemeriksaan yang sedang berjalan (menu THINKING)
 
 
+def _flow(s, mark, added, t0):
+    """Catat hasil satu pemeriksaan (dibaca dari penghitung sumber sebelum/sesudah - poll() tidak diubah)."""
+    try:
+        if s.n304 > mark[0]:
+            code = 2
+        elif s.same > mark[1]:
+            code = 3
+        elif s.ok > mark[2]:
+            code = 0 if added else 1
+        elif str(s.err or "").startswith("429"):
+            code = 5
+        else:
+            code = 4
+        FLOW.append((round(time.time(), 3), s.id, code, int(added or 0), int((time.perf_counter() - t0) * 1000)))
+    except Exception:
+        pass
+
+
 async def _job(s, sem):
     POLLING[s.id] = time.time()
+    mark, t0, added = (s.n304, s.same, s.ok), time.perf_counter(), 0
     try:
-        await poll(s)
+        added = await poll(s)
     except asyncio.CancelledError:
         raise
     except Exception as exc:                            # tidak boleh menghentikan penjadwal
         s.err = f"{type(exc).__name__}: {str(exc)[:100]}"
         _schedule(s, 300)
     finally:
+        _flow(s, mark, added, t0)
         POLLING.pop(s.id, None)
         _inflight[s.host] = max(0, _inflight.get(s.host, 1) - 1)
         STATE["inflight"] = max(0, STATE["inflight"] - 1)

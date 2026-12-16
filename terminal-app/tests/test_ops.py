@@ -104,8 +104,10 @@ def test_user_view_drops_sources_hosts_errors_db_keys_and_process():
                  "feed_config_x", "macro/overview", "Secret Channel", "Secret Feed", "Secret Bsky Account", '"proc"', '"sources"', '"pool"'):
         assert leak not in text, leak
     assert out["http"]["recent"] == [dict(t=1, ms=5, kb=1.0, ok=True), dict(t=2, ms=9, kb=0, ok=False)]
-    assert out["writes"]["recent"] == [dict(t=1, op="REPLACE", table="kv", rows=1, ms=0.2)]
-    assert dict(map(tuple, out["writes"]["top"])) == {"kv": 5, "news": 5}
+    kv, news = privacy.table_alias("kv"), privacy.table_alias("news")        # nama tabel asli disamarkan untuk USER
+    assert out["writes"]["recent"] == [dict(t=1, op="REPLACE", table=kv, rows=1, ms=0.2)]
+    assert dict(map(tuple, out["writes"]["top"])) == {kv: 5, news: 5} and kv != news and kv.startswith("Tabel data ")
+    assert '"table": "kv"' not in text and all(name.startswith("Tabel data ") for name, _ in out["writes"]["top"])
     assert out["news"]["polls"] == [dict(t=1, kind="tg", ms=40, items=1, ok=False)]
     assert out["news"]["recent"] == [dict(t=3, kind="bsky", group="MKT", title="Gold edges higher", lat=0.7, prio="HIGH", tier=1)]
     assert out["news"]["jetstream"] == dict(connected=True, accounts=742, posts=3) and out["src_levels"]["bad"] == 1

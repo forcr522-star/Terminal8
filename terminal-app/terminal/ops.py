@@ -7,6 +7,16 @@ import time
 JOBS = {}
 LABELS = {"news_job": "Feed berita bawaan (RSS penerbit & lembaga)", "news_fast_job": "Feed cepat (Bloomberg, FinancialJuice)",
           "prune_job": "Pangkas database lama", "retail_job": "Sentimen retail (Myfxbook)", "llm_job": "AI lokal: ringkasan katalis"}
+# Nama tampilan untuk USER (privacy.py): nama yang menyebut penyedia feed / teknologi internal diganti nama umum (tidak dihapus).
+USER_NAMES = {"Feed cepat (Bloomberg, FinancialJuice)": "Feed cepat (akun pilihan)", "Sentimen retail (Myfxbook)": "Sentimen retail",
+              "Penyegar snapshot menu (semua endpoint)": "Penyegar data menu", "Bluesky Jetstream (push WebSocket)": "Aliran push Bluesky"}
+# Job latar tanpa label (nama fungsi kode) -> nama umum untuk USER di PETA SISTEM; job baru tanpa entri -> "Job latar NN".
+USER_JOBS = {"notify.run": "Pengirim notifikasi push", "notify_watch.run": "Pemicu notifikasi", "notify_watch.release_loop": "Jam rilis data ekonomi",
+             "bsky_stream.run": "Aliran push Bluesky", "social.run": "Feed sosial pilihan", "newsnet.run": "Jaringan sumber berita",
+             "xfeed.run": "Feed tambahan (opsional)", "retail_import": "Impor sentimen retail", "chart_import": "Impor data chart",
+             "ais.run": "Pelacak kapal (AIS)", "llm_boot": "Persiapan AI lokal", "snapshots.refresher": "Penyegar data menu",
+             "runner.analysis_loop": "Analisa sinyal 24 jam", "runner.tracker_loop": "Pemantau order sinyal",
+             "board.warm_loop": "Persiapan chart sinyal", "engine.manager.run": "Pengumpul trade & candle", "alerts.run": "Notifikasi likuiditas"}
 
 
 def _job(name, every):

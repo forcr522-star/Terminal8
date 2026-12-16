@@ -332,8 +332,9 @@ async def amain(panel=None):
     # timeout_keep_alive > batas koneksi idle cloudflared (90 dtk): bawaan uvicorn 5 dtk membuat server menutup koneksi
     # tepat saat cloudflared memakainya ulang -> Cloudflare menampilkan "502 Bad gateway / Host Error" sesaat lalu normal lagi.
     # timeout_graceful_shutdown: stream realtime (/api/stream) selalu terbuka -> saat server ditutup jangan menunggu browser selamanya
+    # server_header=False: respons tidak menyebut perangkat lunak server ("server: uvicorn") -> tidak memberi petunjuk ke penyusup
     cfg = uvicorn.Config(server.app, host=config.HOST, port=config.PORT, log_level="warning", loop="asyncio",
-                         timeout_keep_alive=config.KEEPALIVE_SEC, backlog=4096, timeout_graceful_shutdown=5)
+                         timeout_keep_alive=config.KEEPALIVE_SEC, backlog=4096, timeout_graceful_shutdown=5, server_header=False)
     srv = TerminalServer(cfg)
     srv.install_signal_handlers = lambda: None
     STOP.update(srv=srv, loop=asyncio.get_running_loop())

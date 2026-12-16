@@ -1,9 +1,10 @@
 """Uji UI peran admin vs user:  MOCK_KEYS=1 python tests/run_mock_server.py &  python tests/ui_roles_check.py [outdir]
 (MOCK_KEYS=1 -> ADMIN_KEY=admin-test, USER_KEY=user-test)."""
+import os
 import sys
 from playwright.sync_api import sync_playwright
 
-BASE = "http://127.0.0.1:8765"
+BASE = os.environ.get("BASE", "http://127.0.0.1:8765")
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 fails = []
 

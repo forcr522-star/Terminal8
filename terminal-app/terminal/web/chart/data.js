@@ -377,7 +377,7 @@ CD.importDlg=(app,x={})=>{
   };
   const showErr=msg=>{pre=null;view.replaceChildren(h('div',{class:'cd-note err'},msg));upd()};
   async function check(f){
-    if(f.size>maxMb*MB){file=null;showErr('File terlalu besar ('+size(f.size)+'). Batas impor '+maxMb+' MB — atur CHART_IMPORT_MAX_MB di .env bila perlu.');return}
+    if(f.size>maxMb*MB){file=null;showErr('File terlalu besar ('+size(f.size)+'). Batas impor '+maxMb+' MB'+(T.role==='admin'?' — atur CHART_IMPORT_MAX_MB di .env bila perlu.':'.'));return}
     file=f;pre=null;mode='merge';drop.classList.add('has');dT.textContent=f.name;dS.textContent=size(f.size)+' · klik untuk memilih file lain';
     view.replaceChildren(h('div',{class:'mut cd-wait'},h('span',{class:'spin'}),' Memeriksa file…'));upd();
     try{

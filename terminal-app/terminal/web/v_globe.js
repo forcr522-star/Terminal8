@@ -132,7 +132,7 @@ T.globe=function(el,opts){
     ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(shC,0,0);ctx.setTransform(dpr,0,0,dpr,0,0);
     // penanda: titik kecil sewarna digambar satu jalur (ribuan kapal AIS tetap ringan)
     const pts=sc.points||[],batch=new Map(),zr=Math.min(1.6,Math.sqrt(K));
-    for(let i=0;i<pts.length;i++){const p=pts[i];if(p.lat==null||!visible(p.lon,p.lat))continue;const q=proj([p.lon,p.lat]);p._q=q;
+    for(let i=0;i<pts.length;i++){const p=pts[i];if(p.lat==null||(p.minK&&K<p.minK)||!visible(p.lon,p.lat))continue;const q=proj([p.lon,p.lat]);p._q=q;
       switch(p.shape){
         case 'glow':{const r=(p.r||8)*zr,gg=ctx.createRadialGradient(q[0],q[1],0,q[0],q[1],r);gg.addColorStop(0,p.color);gg.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=gg;ctx.beginPath();ctx.arc(q[0],q[1],r,0,2*Math.PI);ctx.fill();break}
         case 'ring':{const r=(p.r||7)*Math.min(1.3,zr);                       // zona HOTSPOT pasar: cincin + titik pusat (berdenyut bila HIGH/CRITICAL)
@@ -242,7 +242,7 @@ T.globe=function(el,opts){
     if(dx*dx+dy*dy>s*s){hover=null;hideTip();draw();return}
     let best=null,bd=10;
     // penanda: yang terdekat dalam 10 px; prioritas lebih tinggi menang bila jaraknya hampir sama
-    ((scene&&scene.points)||[]).forEach(pt=>{if(!pt.kind||pt.lat==null||!visible(pt.lon,pt.lat))return;const q=proj([pt.lon,pt.lat]);const d=Math.hypot(q[0]-p[0],q[1]-p[1])-(pt.prio||0);
+    ((scene&&scene.points)||[]).forEach(pt=>{if(!pt.kind||pt.lat==null||(pt.minK&&K<pt.minK)||!visible(pt.lon,pt.lat))return;const q=proj([pt.lon,pt.lat]);const d=Math.hypot(q[0]-p[0],q[1]-p[1])-(pt.prio||0);
       if(d<bd){bd=d;pt._q=q;best={kind:pt.kind,o:pt.obj,p:pt}}});
     if(!best){const ll=proj.invert(p);if(ll){const f=feats.find(f=>inBounds(f.b,ll[0],ll[1])&&d3.geoContains(f.geo,ll));if(f)best={kind:'country',f,o:f}}}
     hover=best;draw();
@@ -266,7 +266,8 @@ T.globe=function(el,opts){
   }).catch(e=>{host.append(h('div',{class:'msg err gl-err'},'Globe tidak dapat dimuat: '+e.message))});
 
   return {
-    // scene: {countries:{nama:[warna,alpha]}, lines:[{geo,color,width,dash}], points:[{lon,lat,shape,color,r,pulse,heading,kind,obj,prio}], labels:[{name,level,text}], pulse:bool}
+    // scene: {countries:{nama:[warna,alpha]}, lines:[{geo,color,width,dash}], points:[{lon,lat,shape,color,r,pulse,heading,kind,obj,prio,minK}], labels:[{name,level,text}], pulse:bool}
+    //   minK (opsional): penanda hanya digambar / bisa disorot saat zoom >= minK (mis. ribuan bandara di GLOBAL RISK)
     setScene(sc){scene=sc;ready.then(()=>{draw();kick()})},
     focus(lon,lat,k){ready.then(()=>{if(lon!=null&&lat!=null)fly(lon,lat,k==null?Math.max(K,2.2):k)})},
     get k(){return K},

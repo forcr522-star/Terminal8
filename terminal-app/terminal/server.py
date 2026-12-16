@@ -27,6 +27,10 @@ from .charts import routes as chart_routes, live as chart_live, db as chart_db, 
 
 # Windows membaca tipe MIME dari registry; font web bisa tidak dikenali tanpa ini.
 mimetypes.add_type("font/woff2", ".woff2")
+# Worker Cesium (GOD EYES) adalah modul ES: browser MENOLAK modul ber-MIME selain JavaScript (registry Windows kadang
+# memetakan .js ke text/plain). WebAssembly (dekoder Draco/KTX2) dimuat streaming hanya dengan MIME application/wasm.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("application/wasm", ".wasm")
 
 
 def _public(p):
@@ -226,8 +230,9 @@ async def guard(request: Request, call_next):
     request.state.role = role
     resp = await call_next(request)
     if not is_api and "cache-control" not in resp.headers:
-        if request.query_params.get("v") or p.startswith("/vendor/fonts/"):
-            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"   # berversi / tidak pernah berubah
+        if request.query_params.get("v") or p.startswith("/vendor/fonts/") or (p.startswith("/vendor/cesium-") and resp.status_code == 200):
+            # berversi / tidak pernah berubah (folder Cesium memuat nomor versinya: worker & aset dimuat Cesium tanpa ?v=)
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
             resp.headers["Cache-Control"] = "no-cache"
     return resp
@@ -432,7 +437,7 @@ class FastStatic(StaticFiles):
     Tanpa ini GZipMiddleware mengompres ulang echarts (1 MB), world.geojson (0,7 MB) dsb. pada SETIAP kunjungan baru,
     di dalam event loop (±350 ms per kunjungan): selama itu permintaan lain - termasuk dari cloudflared - ikut antre.
     Kunci cache = (path, ukuran, mtime) sehingga berkas yang diperbarui otomatis dikompres ulang."""
-    COMPRESSIBLE = (".js", ".css", ".html", ".json", ".geojson", ".svg", ".txt")
+    COMPRESSIBLE = (".js", ".css", ".html", ".json", ".geojson", ".svg", ".txt", ".wasm")
     _gz = {}
 
     @classmethod

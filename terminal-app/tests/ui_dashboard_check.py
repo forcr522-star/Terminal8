@@ -76,8 +76,9 @@ with sync_playwright() as p:
     check("legenda ringkas (terlipat) di dashboard", pg.locator(".dash-globe .lgd.compact").count() >= 1 and pg.locator(".dash-globe .lgd.lcp").count() == 0)
     pg.screenshot(path=os.path.join(OUT, "dashboard_globe.png"))
     # pilihan layer dashboard terpisah dari menu GEOPOLITICAL RISK
-    pg.evaluate("location.hash='#geo'"); pg.wait_for_timeout(3500)
-    check("menu Geo Risk tetap globe + feed, pilihan layer sendiri (Risk)", pg.locator("#view .gl-lb[data-id=risk].on").count() == 1 and pg.locator("#view .feed").count() >= 1)
+    pg.evaluate("location.hash='#geo/risk'"); pg.wait_for_timeout(3500)
+    check("menu Geo Risk (GLOBAL RISK) tetap globe + feed, pilihan layer sendiri (semua layer digabung)",
+          pg.locator("#view .gl-lb[data-id=risk].on").count() == 1 and pg.locator("#view .gl-lb.on").count() == 4 and pg.locator("#view .feed").count() >= 1)
     pg.evaluate("location.hash='#dashboard'"); pg.wait_for_timeout(3000)
     check("kembali ke dashboard: layer terakhir (Cyber) diingat", pg.locator(".dash-globe .gl-lb[data-id=cyber].on").count() == 1)
 
@@ -121,7 +122,7 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(OUT, "dashboard_pizza_panel.png"))
     pg.keyboard.press("Escape"); pg.wait_for_timeout(250)
     check("Esc menutup panel pizza", pg.locator(".pzp-pop").count() == 0)
-    pg.evaluate("location.hash='#geo'"); pg.wait_for_timeout(2500)
+    pg.evaluate("location.hash='#geo/risk'"); pg.wait_for_timeout(2500)
     check("pindah menu: tombol pizza lepas dari bar atas; kartu pizza GEO berlogo", pg.locator("#tb-pizza").count() == 0
           and pg.locator("#view .gf-pz .gf-h .pz-ic svg").count() >= 1)
     pg.evaluate("location.hash='#dashboard'"); pg.wait_for_timeout(3000)

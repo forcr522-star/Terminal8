@@ -25,6 +25,9 @@ USER_KEY = os.getenv("USER_KEY", "").strip()
 MYFXBOOK_EMAIL = os.getenv("MYFXBOOK_EMAIL", "").strip()
 MYFXBOOK_PASSWORD = os.getenv("MYFXBOOK_PASSWORD", "").strip()
 AISSTREAM_API_KEY = os.getenv("AISSTREAM_API_KEY", "").strip()
+# GOD EYES (menu GEOPOLITICAL RISK): token Cesium ion paket Community GRATIS (tanpa kartu kredit) -> gedung 3D fotorealistik
+# (Google Photorealistic 3D Tiles lewat ion) & terrain dunia. Kosong = citra satelit + gedung OSM + relief gratis tanpa key.
+CESIUM_ION_TOKEN = os.getenv("CESIUM_ION_TOKEN", "").strip()
 # Berita tercepat dari X: Walter Bloomberg (@DeItaone) & akun squawk lain. Lihat providers/xfeed.py.
 X_BEARER_TOKEN = os.getenv("X_BEARER_TOKEN", "").strip()                      # token X API v2 (developer.x.com)
 X_ACCOUNTS = [a.strip().lstrip("@") for a in os.getenv("X_ACCOUNTS", "DeItaone").split(",") if a.strip()]

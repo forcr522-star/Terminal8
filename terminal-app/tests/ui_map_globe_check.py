@@ -68,7 +68,9 @@ with sync_playwright() as p:
     # ---------------- Globe 3D ----------------
     ctx = b.new_context(viewport={"width": 1600, "height": 940}); pg = ctx.new_page(); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(BASE + f"/?key={KEY}#geo"); pg.wait_for_timeout(6000)
+    # menu GEOPOLITICAL RISK kini dua mode: #geo/eye (GOD EYES, CesiumJS — lihat ui_godeye_check.py) dan #geo/risk
+    # (GLOBAL RISK: globe d3 dengan SEMUA layer lama digabung + feed gabungan). Bagian ini menguji GLOBAL RISK.
+    pg.goto(BASE + f"/?key={KEY}#geo/risk"); pg.wait_for_timeout(6000)
     bb = pg.locator(".gl-cv").bounding_box()
     check("globe: kanvas tampil", bb and bb["width"] > 500 and bb["height"] > 400, bb)
     check("globe: d3-geo dimuat dari vendor lokal", pg.evaluate("[...document.scripts].some(s=>s.src.includes('vendor/d3-geo.min.js'))&&!!(window.d3&&d3.geoOrthographic)"))
@@ -101,10 +103,14 @@ with sync_playwright() as p:
     if pg.locator("#view .feed").count():
         s1 = pg.screenshot(clip=bb); pg.hover("#view .feed >> nth=0"); pg.wait_for_timeout(1200)
         check("globe: arahkan ke berita -> berputar ke lokasi event", s1 != pg.screenshot(clip=bb) and pg.evaluate("T._globe.k") >= 2.3)
-    # 4 layer di atas globe (RISK, MARITIME, AIRPLANE, CYBER; satu-satunya pemilih: tab lama Geo Map / Maritime sudah dihapus).
-    # Layer HAZARD lama digabung ke RISK: titik bencana di globe + kartu BENCANA ALAM di feed.
-    check("globe: tanpa tab ganda di atas panel, 4 layer (tanpa HAZARD)", pg.locator("#view .tabs").count() == 0 and pg.locator(".gl-lb").count() == 4
-          and pg.locator(".gl-lb[data-id=hazard]").count() == 0)
+    # GLOBAL RISK: 4 layer lama (RISK, MARITIME, AIRPLANE, CYBER) TAMPIL BERSAMAAN dalam satu globe; tombol layer = saklar
+    # (bukan pemilih tunggal). Layer HAZARD lama digabung ke RISK: titik bencana di globe + kartu BENCANA ALAM di feed.
+    check("GLOBAL RISK: mode aktif, tanpa tab ganda, 4 saklar layer semuanya menyala (tanpa HAZARD)",
+          pg.locator(".geo-mb[data-m=risk].on").count() == 1 and pg.locator("#view .tabs").count() == 0 and pg.locator(".gl-lb").count() == 4
+          and pg.locator(".gl-lb.on").count() == 4 and pg.locator(".gl-layers.gl-multi").count() == 1 and pg.locator(".gl-lb[data-id=hazard]").count() == 0)
+    mix = pg.evaluate("""(()=>{const sc=T._globe.scene||{},pts=sc.points||[],ln=sc.lines||[],lg=[...document.querySelectorAll('#view .lgd')].map(e=>e.textContent).join(' ');
+      return {pts:pts.length,ships:pts.filter(p=>p.shape==='ship'||p.shape==='tanker'||p.kind==='ship').length,lines:ln.length,roles:!!document.querySelector('#view .lgd .lg-roles'),lg:lg.slice(0,300)}})()""")
+    check("GLOBAL RISK: globe gabungan (titik & jalur dari beberapa layer) + legenda gabungan", mix["pts"] > 50 and mix["roles"], mix)
     bn = pg.evaluate("""(()=>{const sc=T._globe.scene||{},pts=sc.points||[],c=s=>pts.filter(p=>p.shape===s).length,card=document.querySelector('#view .gf-bn');
       return {tri:c('tri'),star:c('star'),eq:c('quake'),lgd:[...document.querySelectorAll('#view .lgd')].some(e=>e.textContent.includes('BENCANA ALAM')),
         card:card?card.innerText:'',rows:card?card.querySelectorAll('.bn-r').length:0}})()""")
@@ -119,12 +125,38 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(OUT, "globe_risk_bencana.png"))
     pg.click("#view .gf-bn .bn-tog"); pg.wait_for_timeout(300)
     check("RISK: tombol RINGKAS menutup daftar lengkap", pg.locator("#view .gf-bn .bn-star").count() == 0 and pg.locator("#view .gf-bn .bn-tog").count() == 1)
-    # panel kanan = feed layer (panel LIVE CAM .lcam di atasnya tidak dihitung)
+    # feed SEMUA: KPI per layer + PERINGATAN AKTIF + ARUS PERISTIWA GABUNGAN (berita dari semua layer, bertanda layer)
+    al = pg.evaluate("""(()=>{const f=document.querySelectorAll('#view .panel')[1];return {kpi:f.querySelectorAll('.gk').length,al:!!f.querySelector('.gf-al'),
+      arus:f.innerText.includes('ARUS PERISTIWA GABUNGAN'),tags:[...new Set([...f.querySelectorAll('.gtag')].map(e=>e.textContent))],on:(document.querySelector('.geo-ff button.on')||{}).dataset?.f}})()""")
+    check("feed SEMUA: 4 KPI layer, PERINGATAN AKTIF, arus peristiwa gabungan bertanda layer", al["kpi"] == 4 and al["al"] and al["arus"] and al["on"] == "all"
+          and len(al["tags"]) >= 2, al)
+    # filter feed = feed lengkap satu layer (globe tetap menampilkan semua layer yang menyala)
     for lid, need in [("sea", "kapal"), ("air", "PESAWAT MILITER"), ("cyber", "KORBAN RANSOMWARE"), ("risk", "TOP COUNTRY RISK")]:
-        pg.click(f".gl-lb[data-id='{lid}']"); pg.wait_for_timeout(3500)
-        st = pg.evaluate("({on:document.querySelector('.gl-lb.on').dataset.id,feed:document.querySelectorAll('.panel:not(.lcam)')[1].innerText.slice(0,400),lgd:document.querySelectorAll('.lgd').length})")
-        check(f"layer {lid}: aktif, panel kanan & legenda sesuai", st["on"] == lid and need.lower() in st["feed"].lower() and st["lgd"] >= 2, st["feed"][:80].replace("\n", " | "))
-        pg.screenshot(path=os.path.join(OUT, f"globe_layer_{lid}.png"))
+        pg.click(f".geo-ff button[data-f='{lid}']"); pg.wait_for_timeout(3500)
+        st = pg.evaluate("({on:document.querySelector('.geo-ff button.on').dataset.f,lb:document.querySelectorAll('.gl-lb.on').length,feed:document.querySelectorAll('#view .panel')[1].querySelector('.pb').innerText.slice(0,1500),lgd:document.querySelectorAll('#view .lgd').length})")
+        check(f"filter feed {lid}: feed lengkap layer itu, globe tetap gabungan", st["on"] == lid and need.lower() in st["feed"].lower() and st["lb"] == 4 and st["lgd"] >= 1,
+              st["feed"][:80].replace("\n", " | "))
+        pg.screenshot(path=os.path.join(OUT, f"globe_feed_{lid}.png"))
+    pg.click(".geo-ff button[data-f='all']"); pg.wait_for_timeout(600)
+    # saklar layer: matikan MARITIME -> kapal hilang dari globe; layer terakhir yang menyala tidak bisa dimatikan
+    n_all = pg.evaluate("(T._globe.scene.points||[]).length")
+    pg.click(".gl-lb[data-id='sea']"); pg.wait_for_timeout(700)
+    n_nosea = pg.evaluate("(T._globe.scene.points||[]).length")
+    check("saklar MARITIME mati: tombol padam, titik kapal hilang dari globe gabungan",
+          pg.locator(".gl-lb[data-id=sea].on").count() == 0 and pg.locator(".gl-lb.on").count() == 3 and n_nosea < n_all, (n_all, n_nosea))
+    for lid in ("air", "cyber", "risk"):
+        pg.click(f".gl-lb[data-id='{lid}']"); pg.wait_for_timeout(300)
+    check("layer terakhir tetap menyala (minimal satu layer)", pg.locator(".gl-lb.on").count() == 1, pg.locator(".gl-lb.on").count())
+    for lid in ("sea", "air", "cyber", "risk"):
+        if pg.locator(f".gl-lb[data-id='{lid}'].on").count() == 0:
+            pg.click(f".gl-lb[data-id='{lid}']"); pg.wait_for_timeout(300)
+    check("semua layer menyala lagi", pg.locator(".gl-lb.on").count() == 4)
+    # tombol GOD EYES DI SINI -> mode GOD EYES di area tengah globe
+    pg.click("#view .geo-eyeb"); pg.wait_for_timeout(1500)
+    check("GOD EYES DI SINI: pindah ke #geo/eye dengan tab GOD EYES aktif", pg.evaluate("location.hash") == "#geo/eye"
+          and pg.locator(".geo-mb[data-m=eye].on").count() == 1 and pg.locator("#view .ge-host").count() == 1)
+    pg.click(".geo-mb[data-m=risk]"); pg.wait_for_timeout(3000)
+    check("tab GLOBAL RISK: kembali ke globe gabungan", pg.evaluate("location.hash") == "#geo/risk" and pg.locator(".gl-cv").count() == 1)
     pg.evaluate("location.hash='#dashboard'"); pg.wait_for_timeout(800)
     n0 = pg.evaluate("T._globe.stats.n"); pg.wait_for_timeout(800)
     check("globe: loop berhenti saat menu ditinggalkan", pg.evaluate("T._globe.stats.n") == n0)
@@ -132,7 +164,7 @@ with sync_playwright() as p:
     ctx.close()
     m = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); mp = m.new_page(); merr = []
     mp.on("pageerror", lambda e: merr.append(str(e)))
-    mp.goto(BASE + f"/?key={KEY}#geo"); mp.wait_for_timeout(6000)
+    mp.goto(BASE + f"/?key={KEY}#geo/risk"); mp.wait_for_timeout(6000)
     mb = mp.locator(".gl-cv").bounding_box()
     check("globe ponsel: tampil tanpa scroll horizontal", mb and mb["width"] > 300 and mp.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), mb)
     mp.screenshot(path=os.path.join(OUT, "globe_phone.png"))

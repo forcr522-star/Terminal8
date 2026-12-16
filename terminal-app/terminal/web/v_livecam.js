@@ -48,22 +48,23 @@ T.hot={
   chip:(id,opts={})=>{const z=T.hot.zone(id),tg=(HOT.tags||{})[id];if(!tg)return null;
     const lv=z?z.level:'NORMAL';
     const go=e=>{e.preventDefault();e.stopPropagation();if(opts.onClick)opts.onClick(id);else location.hash='#live/'+id};
-    return h('span',{class:'hz-chip lv-'+lv,role:'link',tabindex:'0','data-zone':id,title:'Hotspot '+tg.name+(z?' · '+lv+' '+T.fmt(z.score,0):'')+' — buka webcam & TV zona ini di menu LIVE',
+    return h('span',{class:'hz-chip lv-'+lv,role:'link',tabindex:'0','data-zone':id,title:'Hotspot '+tg.name+(z?' · '+lv+' '+T.fmt(z.score,0):'')+' — '+(opts.hint||'buka webcam & TV zona ini di menu LIVE'),
       onclick:go,onkeydown:e=>{if(e.key==='Enter')go(e)}},h('i'),opts.short?tg.name.split(/\s*[·&(]\s*/)[0]:tg.name)},
   // slot penanda untuk satu judul berita: terisi sekarang bila data hotspot ada, dan diperbarui tiap data hotspot berganti.
   // Hanya zona yang sedang panas (skor >= 15: ELEVATED / HIGH / CRITICAL) -> bukan hiasan di setiap berita.
   // onClick(zoneId) opsional: menu yang punya dinding webcam sendiri (DASHBOARD, GEO) memindahkan webcam di tempat;
   // tanpa onClick penanda membuka menu LIVE (#live/<zona>).
-  slot:(title,onClick)=>{const s=h('span',{class:'hz-slot','data-t':String(title||'').slice(0,300)});if(onClick)s._hzClick=onClick;fillSlot(s);ensureHot();return s},
+  // hint (opsional): teks tooltip tujuan klik (mis. GEO GLOBAL RISK: "buka GOD EYES di zona ini")
+  slot:(title,onClick,hint)=>{const s=h('span',{class:'hz-slot','data-t':String(title||'').slice(0,300)});if(onClick)s._hzClick=onClick;if(hint)s._hzHint=hint;fillSlot(s);ensureHot();return s},
   // slot untuk zona yang sudah diketahui (mis. gempa USGS di dalam zona): selalu tampil, apa pun levelnya
-  zslot:(id,onClick)=>{const s=h('span',{class:'hz-slot','data-z':String(id||'')});if(onClick)s._hzClick=onClick;fillSlot(s);ensureHot();return s},
+  zslot:(id,onClick,hint)=>{const s=h('span',{class:'hz-slot','data-z':String(id||'')});if(onClick)s._hzClick=onClick;if(hint)s._hzHint=hint;fillSlot(s);ensureHot();return s},
   // konteks hotspot untuk satu pair SIGNAL: zona asal kejadian mendadak teratas (o.shock.top) bila zona itu sedang panas
   tag:(o,onClick)=>o&&o.shock&&o.shock.top?T.hot.slot(o.shock.top,onClick):null
 };
 function fillSlot(s){
   if(!HOT.tags)return;
   const ids=s.dataset.z?[s.dataset.z]:T.hot.zonesOf(s.dataset.t).filter(id=>{const z=T.hot.zone(id);return z&&z.score>=15}).slice(0,2);
-  s.replaceChildren(...ids.map(id=>T.hot.chip(id,{short:true,onClick:s._hzClick})).filter(Boolean));
+  s.replaceChildren(...ids.map(id=>T.hot.chip(id,{short:true,onClick:s._hzClick,hint:s._hzHint})).filter(Boolean));
 }
 let hotP=null;
 function ensureHot(){                                            // data hotspot dimuat sekali / disegarkan bila > 2 menit

@@ -555,6 +555,32 @@ def install_world_sources(monkeypatch):
     monkeypatch.setattr(cctv, "_SNAP", {})
     monkeypatch.setattr(cctv, "_SNAP_LOCK", {})
 
+    # GOD EYES: pesawat area tiruan (format adsb.fi), deterministik di sekitar pusat yang diminta; posisi bergerak menurut waktu
+    from terminal.providers import flights
+
+    async def flights_get_json(url, *a, **k):
+        import math, random, re
+        m = re.search(r"lat/(-?[\d.]+)/lon/(-?[\d.]+)/dist/(\d+)", url) or re.search(r"point/(-?[\d.]+)/(-?[\d.]+)/(\d+)", url)
+        lat, lon, r = float(m.group(1)), float(m.group(2)), float(m.group(3))
+        rnd = random.Random(f"{lat:.2f},{lon:.2f},{r:.0f}")
+        now = time.time()
+        out = []
+        for i in range(36):
+            d, b = rnd.uniform(0.05, 0.9) * r / 60.0, rnd.uniform(0, 360)
+            trk, gs = rnd.uniform(0, 360), rnd.choice((140, 220, 310, 450, 480))
+            mv = (now % 120) / 120.0 * 0.08 * r / 60.0 * gs / 480.0         # bergerak pelan, tetap di dalam radius permintaan
+            la = lat + d * math.cos(math.radians(b)) + mv * math.cos(math.radians(trk))
+            lo = lon + (d * math.sin(math.radians(b)) + mv * math.sin(math.radians(trk))) / max(0.2, math.cos(math.radians(lat)))
+            mil = i % 9 == 4
+            out.append({"hex": f"{0x400000 + i * 4099 + int(abs(lat) * 7):06x}", "flight": ("RCH" if mil else rnd.choice(("BAW", "DLH", "AFR", "UAE", "GIA"))) + str(100 + i),
+                        "r": f"MK-{i:03d}", "t": "C17" if mil else rnd.choice(("A320", "B738", "B77W", "A359", "E190")),
+                        "desc": "BOEING C-17 Globemaster III" if mil else "Airliner (tiruan)", "ownOp": "Mock Air",
+                        "alt_baro": "ground" if i % 17 == 3 else rnd.choice((2500, 9000, 24000, 36000, 39000)), "gs": gs, "track": round(trk, 1),
+                        "squawk": "7700" if i == 7 else f"{rnd.randint(1000, 6777):04d}", "category": "A3", "lat": round(la, 5), "lon": round(lo, 5),
+                        "seen_pos": round(rnd.uniform(0, 4), 1), "dbFlags": 1 if mil else 0})
+        return {"now": now, "aircraft": out, "resultCount": len(out)}
+    monkeypatch.setattr(flights, "get_json", flights_get_json)
+
 
 # ------------------------------------------------------------------ retail sentiment (Myfxbook) tiruan
 RETAIL_MOCK_SYMBOLS = (["ADAUSD", "AUDCAD", "AUDCHF", "AUDJPY", "AUDNZD", "AUDSGD", "AUDUSD", "AXSUSD", "BCHUSD", "BTCJPY", "BTCUSD", "CADCHF", "CADJPY", "CHFJPY",

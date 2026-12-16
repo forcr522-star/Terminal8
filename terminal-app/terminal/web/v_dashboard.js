@@ -173,7 +173,7 @@ T.Views.dashboard=function(root){
   P.mar.body.append(gbox);P.mar.body.style.overflow='hidden';
   const LAB={risk:'Risk & berita geopolitik',sea:'Maritime',air:'Airplane (militer)',cyber:'Cyber'};
   const gtitle=P.mar.head.firstChild;
-  P.mar.head.append(h('a',{class:'ph-link',href:'#geo',title:'Buka layar penuh di GEOPOLITICAL RISK'},'Menu Geo ↗'));
+  P.mar.head.append(h('a',{class:'ph-link',href:'#geo/risk',title:'Buka layar penuh di GEOPOLITICAL RISK · GLOBAL RISK (semua layer dalam satu globe)'},'Menu Geo ↗'));
   GA=T.geoGlobe(gbox,{mem:'dash.layer',compact:true,onLayer:id=>{gtitle.textContent='Global Monitor · '+(LAB[id]||id)},
     onZone:z=>{if(cam&&DS.live!=='tv')cam._camZone(z.id);else location.hash='#live/'+z.id}});      // klik zona hotspot di globe
   // ---- UPCOMING MACRO EVENTS: tombol "HIGH saja" (kiri atas)

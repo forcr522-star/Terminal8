@@ -95,7 +95,7 @@ def main():
         check(reqs["/api/financials"] > n1 and "NVDA" in page.evaluate("()=>document.getElementById('view').innerText"), "Financials: Enter memuat NVDA")
 
         # Geo: globe tetap ada setelah feed termuat, dan tidak hilang setelah polling
-        page.evaluate("location.hash='#geo'"); page.wait_for_timeout(6000)
+        page.evaluate("location.hash='#geo/risk'"); page.wait_for_timeout(6000)
         gsz = "()=>{const m=document.querySelector('#view .gl-cv');if(!m)return [0,0];const r=m.getBoundingClientRect();return [r.width,r.height]}"
         g = page.evaluate(gsz)
         check(g[0] > 400 and g[1] > 300, f"Geo: globe berukuran penuh {g}")

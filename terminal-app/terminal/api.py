@@ -20,6 +20,7 @@ from .universe import (COUNTRIES, COUNTRY_ORDER, ALL_ASSETS, BY_SYM, DASH_INDICE
 from .providers import yahoo, cftc, myfxbook, news, gpr, geo, ais, trade, fiscal, rates, calendar, macro, portwatch, annual, airtraffic, cyber, livetv
 from .providers import livecam, livecat, quakes
 from .providers import pizza, hazards, netwatch, advisory, faa, sentiment, cctv
+from .providers import flights
 from .analytics import quant, catalyst
 from .analytics import hotspots
 from .signals import service as sigsvc, journal as sigjournal, control as sigctl, runner as sigrun, board as sigboard
@@ -596,6 +597,24 @@ async def geo_hazard():
             a["zone"] = hotspots.zone_at(a["lat"], a["lon"], a.get("country"), hazards.NEAR_X) if a["level"] in ("ORANGE", "RED") else None
     # tanpa penanda hidup/mati per sumber (privasi: user tidak melihat status sumber) — data kosong = tidak tersedia
     return dict(eonet=d.get("eonet") or [], gdacs=gd, space=d.get("space"))
+
+
+# ---- GOD EYES (menu GEOPOLITICAL RISK): globe 3D citra nyata + data realtime di area yang dilihat
+@endpoint("geo/flights", store=False, group="GEOPOLITICAL")
+async def geo_flights(lat: float, lon: float, r: float = 100):
+    """SEMUA pesawat (sipil + militer) dalam radius r NM dari pusat peta GOD EYES (adsb.fi, gratis tanpa key).
+    Pusat & radius dibulatkan dan hasil dibagi bersama; sumber tidak pernah ditembak lebih cepat dari batasnya."""
+    if not (-90 <= lat <= 90 and -540 <= lon <= 540):
+        raise S.ParamError("koordinat di luar jangkauan")
+    return await flights.area(lat, lon, min(max(r, 1.0), 250.0))
+
+
+@endpoint("geo/godeye", store=False, group="GEOPOLITICAL")
+async def geo_godeye():
+    """Konfigurasi GOD EYES. Token Cesium ion bersifat publik untuk browser (buat token khusus ber-scope assets:read);
+    kosong = mode tanpa key (citra Esri, gedung OpenStreetMap, relief Terrain Tiles AWS)."""
+    tok = config.CESIUM_ION_TOKEN
+    return dict(ion=tok or None, photoreal=bool(tok), terrain="ion" if tok else "terrarium", ts=int(time.time()))
 
 
 @endpoint("geo/advisory", ttl=3 * 3600, group="GEOPOLITICAL", plan=_each())

@@ -48,7 +48,8 @@ def _load():
     global _state
     if _state is None:
         s = store.kv_get(KV, None) or {}
-        _state = dict(cal=s.get("cal") or {}, rates=s.get("rates") or {}, sig=s.get("sig") or {}, started=s.get("started") or time.time())
+        _state = dict(cal=s.get("cal") or {}, rates=s.get("rates") or {}, sig=s.get("sig") or {}, started=s.get("started") or time.time(),
+                      sig_ids=s.get("sig_ids") or {})
     return _state
 
 
@@ -337,7 +338,14 @@ async def rates_once():
 
 
 # ------------------------------------------------------------------------------------------------ hasil sinyal (jurnal hanya dibaca)
+SIG_GRACE = 6 * 3600       # detik: order yang tercatat terlambat (waktu tutup = akhir bar, lebih awal dari order lain) tetap diberitahukan
+
+
 def signals_check(now=None):
+    """Order yang selesai -> notifikasi, sekali per order. Waktu tutup jurnal = akhir bar penutupan, bukan saat dicatat: dua order
+    yang tutup di bar yang sama tetapi tercatat di putaran berbeda, atau order yang tercatat sesudah order lain yang tutup lebih
+    akhir, dulu terlewat (hanya closed > waktu tutup terakhir). Kini order yang tutup <= SIG_GRACE sebelum waktu tutup terakhir
+    ikut diperiksa dan id yang sudah diberitahukan diingat."""
     st = _load()
     now = now or time.time()
     sent = 0
@@ -348,14 +356,27 @@ def signals_check(now=None):
             continue
         try:
             kcol = ", key" if table == "one_log" else ""
-            rows = store.query(f"SELECT id, sym, side, status, r, closed{kcol} FROM {table} WHERE closed IS NOT NULL AND closed > ? ORDER BY closed", (last,))
+            rows = store.query(f"SELECT id, sym, side, status, r, closed{kcol} FROM {table} WHERE closed IS NOT NULL AND closed > ? ORDER BY closed",
+                               (float(last) - SIG_GRACE,))
         except Exception:
             continue
+        done = st["sig_ids"].get(table)
+        if done is None:                                       # pertama kali / data versi sebelumnya: yang closed <= last sudah diproses
+            done = [int(row["id"] if isinstance(row, dict) else row[0]) for row in rows
+                    if float(row["closed"] if isinstance(row, dict) else row[5]) <= float(last)]
+        seen = set(done)
         for row in rows:
             rid, sym, side, status, r, closed = (row[k] for k in ("id", "sym", "side", "status", "r", "closed")) if isinstance(row, dict) else row[:6]
+            if int(rid) in seen:
+                continue
+            seen.add(int(rid))
+            done.append(int(rid))
             key = (row.get("key") if isinstance(row, dict) else (row[6] if len(row) > 6 else None)) if table == "one_log" else None
             st["sig"][table] = max(st["sig"][table], float(closed))
             sent += bool(notify.signal_closed(rid, sym, side, status, None if r is None else float(r), "combo" if str(key or "").startswith("K|") else strat))
+        lo = float(st["sig"][table]) - SIG_GRACE
+        keep = {int(row["id"] if isinstance(row, dict) else row[0]) for row in rows if float(row["closed"] if isinstance(row, dict) else row[5]) > lo}
+        st["sig_ids"][table] = [i for i in done if i in keep][-2000:]
     return sent
 
 

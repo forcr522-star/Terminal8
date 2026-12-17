@@ -305,6 +305,46 @@ def test_signal_results_from_both_journals_are_notified(monkeypatch):
     store.execute("DELETE FROM signal_log"); store.execute("DELETE FROM one_log")
 
 
+ONE_ROW = "INSERT INTO one_log(key, sym, mode, type, side, created, bar_ts, plan, status, r, closed) VALUES(?,?,'intraday','O','BUY',?,'x','{}',?,?,?)"
+
+
+def test_signal_results_closed_in_the_same_bar_or_recorded_late_are_not_lost(monkeypatch):
+    """Waktu tutup jurnal = akhir bar penutupan, bukan saat dicatat. Dulu hanya closed > waktu tutup terakhir yang diberitahukan:
+    order kedua yang tutup di bar yang sama tetapi tercatat di putaran berikutnya (atau tercatat sesudah order yang tutup lebih
+    akhir) tidak pernah diberitahukan."""
+    W = _watch(monkeypatch)
+    assert W.signals_check() == 0
+    t = time.time() + 1
+    store.execute(ONE_ROW, ("K|a", "Gold", t, "SL", -1.0, t))
+    assert W.signals_check(now=t + 5) == 1
+    store.execute(ONE_ROW, ("K|b", "US500", t, "TP2", 2.5, t))                        # bar yang sama, tercatat di putaran berikutnya
+    store.execute(ONE_ROW, ("K|c", "Bitcoin", t, "TIME", 0.4, t - 3600))              # tercatat terlambat (bar lebih awal)
+    store.execute(ONE_ROW, ("K|d", "EURUSD", t, "SL", -1.0, t - W.SIG_GRACE - 60))    # lebih lama dari batas: riwayat lama
+    assert W.signals_check(now=t + 35) == 2
+    first = [e["title"].split(" ")[0] for e in notify.events_since(0, ("signal",))]
+    assert sorted(first) == ["Bitcoin", "Gold", "US500"]
+    assert W.signals_check(now=t + 65) == 0
+    W._save()
+    W.reset()                                                                         # server restart: id tersimpan, tidak dobel
+    monkeypatch.setattr(notify, "_seen", {})
+    assert W.signals_check(now=t + 95) == 0
+    store.execute("DELETE FROM one_log")
+
+
+def test_signal_results_state_from_previous_version_is_not_notified_again(monkeypatch):
+    W = _watch(monkeypatch)
+    t = time.time()
+    st = W._load()
+    st["sig"].update(one_log=t, signal_log=t)                                         # keadaan versi lama: waktu tutup terakhir saja
+    st["sig_ids"].clear()
+    store.execute(ONE_ROW, ("K|old", "Gold", t, "SL", -1.0, t - 100))                 # sudah diberitahukan versi lama
+    store.execute(ONE_ROW, ("K|new", "US500", t, "TP2", 2.5, t + 50))
+    assert W.signals_check(now=t + 60) == 1
+    assert [e["title"].split(" ")[0] for e in notify.events_since(0, ("signal",))] == ["US500"]
+    assert W.signals_check(now=t + 90) == 0
+    store.execute("DELETE FROM one_log")
+
+
 
 # ------------------------------------------------------------------ per pengguna: tiap browser/peran punya pengaturan sendiri
 def test_push_goes_only_to_browsers_that_chose_kind_and_level(monkeypatch):

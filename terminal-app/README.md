@@ -166,6 +166,23 @@ Tidak ada API key baru yang wajib; semua sumber tambahan gratis & publik.
    - Diuji di Chromium dengan skenario pengguna (token diisi, Madiun 44,3 km → zoom mentok): berhenti di 251 m, 0 tileset 3D, tugas terpanjang browser 230 ms (tidak macet), tanpa error JS.
    - Uji: `python -m pytest tests/test_flights.py`, `python tests/ui_godeye_check.py ./shots` (33 cek).
 
+34. **SIGNAL: posisi KOMBINASI selalu dipantau (SL / TP / batas waktu tercatat) dan analisa tidak lagi macet karena data berita / fundamental yang lambat.**
+   - Penyebab laporan "2 sinyal di awal, lalu seminggu tidak ada sinyal, posisi pertama tetap berjalan walau sudah kena SL": pelacak order KOMBINASI menjalankan **analisa penuh** (berita, fundamental, konteks dunia, putar ulang strategi) hanya untuk memeriksa SL/TP, dengan batas 180 dtk di satu jalur CPU yang juga dipakai katalis berita, peta risiko, dll. Satu sumber lambat atau antrean CPU → batas terlewati → jurnal tidak diperbarui → posisi "berjalan" terus dan menahan slot K3 (satu posisi per pair) → tidak ada sinyal baru di pair itu; analisa penerbit sinyal tertahan oleh hal yang sama (admin: tanda "gagal" di daftar pair SIGNAL). Direproduksi dengan loop bot asli: data fundamental lambat → posisi tetap OPEN walau harga sudah jauh melewati SL.
+   - Perbaikan (aturan strategi, level, dan parameter tidak berubah):
+     1. **Pelacak harga** untuk order market KOMBINASI v4: hanya bar harga tertutup, dengan aturan, bar, dan biaya yang sama persis dengan analisa penuh (status, R, waktu tutup, plan, keadaan live identik — diuji). Order limit versi lama tetap dilacak analisa penuh.
+     2. **Data fundamental dibatasi 45 dtk** per analisa. Pengambilan tetap selesai di latar; hasil terakhir (maks. 15 mnt) dipakai sementara. Dulu tanpa batas.
+     3. **Katalis berita** tidak dihitung ulang di setiap pemanggilan (feed cepat diperiksa tiap 3 dtk sehingga memo selalu kedaluwarsa; satu hitungan beberapa detik untuk puluhan ribu judul). Hasil yang berumur < 30 dtk dipakai langsung, sehingga antrean jalur CPU tempat analisa sinyal jauh lebih pendek.
+     4. Order yang sudah **terisi tidak dikembalikan ke PENDING** oleh analisa dengan data yang lebih lama (dulu bisa terjadi notifikasi "terisi" dua kali).
+     5. Saat sumber harga gagal (data lama dari cache), bar yang masih berjalan ketika data diambil **tidak dianggap final** (tanpa repaint).
+     6. **Notifikasi posisi selesai tidak terlewat lagi.** Waktu tutup jurnal = akhir bar penutupan. Dulu hanya order dengan waktu tutup > order terakhir yang diberitahukan, sehingga order kedua yang tutup di bar yang sama (tercatat di putaran berikutnya) atau yang tercatat terlambat tidak pernah dikirim. Kini order hingga 6 jam sebelumnya ikut diperiksa dan setiap order diberitahukan sekali (juga sesudah restart).
+   - Backtest loop bot asli dengan jam tiruan (120 hari data H1, satu langkah per bar), hasil per order dibandingkan dengan replay penuh (angka hasil uji hanya untuk pemilik):
+     - **Normal**: urutan order, status, R, dan waktu tutup sama dengan replay penuh.
+     - **Fundamental menggantung**: hasil sama persis, 0 error analisa. Dulu posisi tidak pernah ditutup.
+     - **Jalur CPU tertahan berkala**: hasil sama.
+   - **Sinyal memang jarang**: satu posisi per pair dan posisi bisa berjalan beberapa hari, jadi seminggu tanpa sinyal baru bukan berarti bot mati. Saat tab order kosong, tabel menampilkan ringkasan kerja bot (bot hidup, berapa pair sudah dianalisa).
+   - **Harga broker**: level sinyal memakai data Yahoo (Gold = futures GC=F, US500 = indeks tunai ^GSPC). Harga broker (XAUUSD spot, CFD US500 yang juga diperdagangkan di luar jam bursa) berbeda beberapa dolar atau poin, sehingga SL di broker bisa tersentuh lebih dulu, atau tidak sama sekali, dibanding terminal.
+   - Uji: `python -m pytest tests/test_combo_tracking.py tests/test_notify.py` (13 + 2 uji baru) + semua uji SIGNAL.
+
 ## Jalankan (Windows)
 1. **Klik `install.bat`** (sekali, atau kapan pun ada yang kurang). Ia memeriksa semua bahan dan **hanya memasang yang belum ada**; yang sudah ada dilewati (`[SKIP]`):
    Python 3.10+ (via winget bila belum ada) → virtualenv `.venv` → semua modul `requirements.txt` → `cloudflared` → **Ollama** + model AI ringan → file `.env`.

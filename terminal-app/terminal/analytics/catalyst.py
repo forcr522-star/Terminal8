@@ -124,8 +124,17 @@ def build(hours=36):
     return out
 
 
+MEMO_MIN_SEC = 30
+
+
 async def build_async(hours=36):
-    """Versi untuk kode async: dihitung di jalur komputasi (tidak di event loop)."""
+    """Versi untuk kode async: dihitung di jalur komputasi (tidak di event loop). Hasil yang berumur < MEMO_MIN_SEC dipakai
+    langsung tanpa antre: feed berita cepat diperiksa tiap 3 dtk sehingga kunci memo build() hampir selalu berubah, dan katalis
+    (beberapa detik untuk puluhan ribu judul) dihitung ulang di SETIAP pemanggilan - dashboard, intel, agent dan analisa sinyal
+    tiap pair - di jalur komputasi tunggal yang juga dipakai analisa sinyal (antrean panjang -> analisa melewati batas waktu)."""
+    m = _memo
+    if m["val"] is not None and m["key"] is not None and m["key"][0] == hours and time.time() - m["at"] < MEMO_MIN_SEC:
+        return m["val"]
     from .. import cpu
     return await cpu.run(build, hours)
 

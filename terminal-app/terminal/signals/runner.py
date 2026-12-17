@@ -218,11 +218,13 @@ def _track_rows(rows, df, be, df_live=None, market=None):
 
 
 ONE_TRACK_EVERY = 60
+LIGHT_TIMEOUT = 60
 _one_tracked = {}
 
 
 async def track_one():
     """Order strategi ONE: status (terisi, TP1/BE, TP2, SL, batal C1-C6) dihitung ulang oleh engine ONE pada bar tutup.
+    Order KOMBINASI v4 (order market) cukup dilacak dari harga (_track_light), tanpa analisa penuh.
     Tetap berjalan saat SINYAL OFF (tanpa menerbitkan setup baru)."""
     from .one import journal as one_journal, service as one_service
     rows = await asyncio.to_thread(one_journal.active_all)
@@ -236,11 +238,35 @@ async def track_one():
         if now - _one_tracked.get((sym, mode, is_combo), 0) < ONE_TRACK_EVERY:
             continue
         _one_tracked[(sym, mode, is_combo)] = now
+        if is_combo and await _track_light(sym, mode):
+            continue                       # semua order aktif grup ini order market: sudah dilacak dari harga
         try:
             await asyncio.wait_for(one_service.analyze(sym, mode, issue=False, combo=is_combo), ANALYZE_TIMEOUT)
         except Exception:
             traceback.print_exc()
     return len(rows)
+
+
+async def _track_light(sym, mode):
+    """Pelacak harga order market KOMBINASI (one/service.track_market_rows): data harga gaya ini saja, tanpa berita/fundamental,
+    sehingga SL/TP/batas waktu tetap tercatat walau analisa penuh tertahan sumber yang lambat. True bila semua order aktif
+    KOMBINASI pair & gaya ini sudah dilacak; False -> analisa penuh seperti sebelumnya (order limit versi lama, atau gagal)."""
+    from .. import cpu
+    from .one import service as one_service
+    a = BY_SYM.get(str(sym).upper())
+    if not a or mode not in MODES:
+        return False
+    cfg = MODES[mode]
+    try:
+        df = await asyncio.wait_for(yahoo.ohlcv(a["y"], cfg["yf_period"], cfg["yf_interval"]), LIGHT_TIMEOUT)
+        if df is None or not len(df):
+            return False
+        feed_at = MK.fetched_at(yahoo.ohlcv, a["y"], cfg["yf_period"], cfg["yf_interval"])
+        rest = await asyncio.wait_for(cpu.run(one_service.track_market_rows, df, a["sym"], mode, None, feed_at), LIGHT_TIMEOUT)
+    except Exception:
+        traceback.print_exc()
+        return False
+    return rest == 0
 
 
 async def track_once(concurrency=3):

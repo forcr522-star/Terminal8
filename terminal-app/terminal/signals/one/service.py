@@ -6,6 +6,7 @@ hanya ada "saat ini" - berita/kejadian mendadak (fundamental), batas risiko port
 seluruh akun - diperiksa saat setup akan diterbitkan. Setup yang ditahan dicatat (veto) dan engine diputar ulang tanpa
 setup itu, sehingga keadaan engine (K3, batas harian) selalu sama dengan yang benar-benar diterbitkan.
 """
+import asyncio
 import json
 import math
 import time
@@ -47,10 +48,11 @@ def _r(v, nd=6):
     return None if not math.isfinite(f) else round(f, nd)
 
 
-def completed(df, minutes, now=None):
+def completed(df, minutes, now=None, feed_at=None):
     """Bar FINAL saja (signals/market.final_bars): bar berjalan dan bar terbaru yang belum disusul bar berikutnya (sumber
-    tertunda / revisi) tidak dipakai - setup live = setup yang akan muncul di uji replay data final."""
-    return MK.final_bars(df, minutes, now)
+    tertunda / revisi) tidak dipakai - setup live = setup yang akan muncul di uji replay data final. feed_at = waktu data
+    diambil dari sumber (data lama dari cache saat sumber gagal: bar yang masih berjalan saat itu bukan bar final)."""
+    return MK.final_bars(df, minutes, now, feed_at=feed_at)
 
 
 # ------------------------------------------------------------------------------------------- veto (filter "saat ini")
@@ -166,7 +168,7 @@ def analyze_frame(df_all, sym, mode, fund=None, now=None, use_journal=True, new_
     strat = "combo" if combo else "one"
     a = BY_SYM[sym.upper()]
     mk = MK.state(df_all.index, cfg["minutes"], now, feed_at)      # pasar buka / tutup sekarang (data + jam dinding)
-    full = completed(df_all, cfg["minutes"], now)
+    full = completed(df_all, cfg["minutes"], now, feed_at)
     df = full.iloc[-(COMBO_BARS.get(mode, ONE_BARS) if combo else ONE_BARS):]
     if len(df) < MIN_BARS:
         raise ValueError(f"data {cfg['tf']} tidak cukup untuk strategi ONE ({len(df)} bar, perlu {MIN_BARS})")
@@ -192,7 +194,7 @@ def analyze_frame(df_all, sym, mode, fund=None, now=None, use_journal=True, new_
     if use_journal:
         done = set()
         # 1) order yang sudah terbit dulu: dari engine bila setup-nya masih sama persis, selain itu dari level jurnal (tracker)
-        alien = _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, done, mk)
+        alien = _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, done, mk, feed_at)
         known = {r["key"]: r for r in J.recent(400, a["sym"], mode)}
         # setup yang sama (strategi, tipe, arah, bar pembuatan) tidak diterbitkan dua kali walau levelnya berubah karena revisi data
         seen = {_ident(_is_combo_key(r["key"]), r["type"], r["side"], r["bar_ts"]) for r in known.values()}
@@ -218,7 +220,7 @@ def analyze_frame(df_all, sym, mode, fund=None, now=None, use_journal=True, new_
                 issued.append(rid)
                 known[s.key] = J.by_key(s.key)
             break
-        _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, done, mk)   # 2) order yang baru terbit (keadaan live)
+        _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, done, mk, feed_at)   # 2) order yang baru terbit (keadaan live)
     out = build_payload(E, df, df_all, a, mode, fund, nd, vpu, issued, vetoed_now, veto, strat, view=view)
     out["market"] = dict(mk, cancel_on_close=bool(E.P.get("Market_Close_Cancel")), close_soon=E.close_soon(E.n - 1))
     if mk["open"] is False and out["signal"] == "WAIT":
@@ -287,7 +289,48 @@ def _k3_alien(s, alien):
     return None
 
 
-def _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, done, mk=None):
+def _track_ctx(df_all, a, mode, combo, now=None, bos=(), feed_at=None):
+    """Bar tertutup, parameter & biaya untuk melacak order dari level jurnalnya sendiri (tracker.track) - sama untuk analisa
+    penuh (_sync_rows) dan pelacak harga (track_market_rows)."""
+    from . import tracker as TR
+    full = completed(df_all, MODES[mode]["minutes"], now, feed_at)
+    P = dict(PARAMS, **MK.params(mode))
+    if combo:
+        from .. import combo as CB
+        P.update(CB.params(mode))
+    sp, swap = _costs(a, mode)
+    return dict(o=full["o"].values, h=full["h"].values, l=full["l"].values, c=full["c"].values, ts=TR.epochs(full.index), P=P,
+                cost=2 * sp, swap=swap, bos=bos, last=full.index[-1] if len(full) else None)
+
+
+def _track_row(row, ctx, bar_sec):
+    """Satu order jurnal dilacak dari levelnya sendiri pada bar tertutup `ctx`; jurnal diperbarui bila keadaannya berubah.
+
+    Mengembalikan (setup, ok). setup None = bar pembuatannya tidak ada lagi di data (limit yang sudah lewat masa berlakunya ->
+    EXPIRED). ok False = data ini lebih lama dari isi yang sudah tercatat (order OPEN, tetapi waktu isinya belum ada di data):
+    jurnal & keadaan live tidak ditimpa. Dulu order kembali ke PENDING lalu "terisi" lagi (notifikasi terisi dua kali) bila dua
+    analisa dengan data berbeda umur bergantian menulis jurnal."""
+    from . import tracker as TR
+    ts = ctx["ts"]
+    s, _x = TR.track(row, ctx["o"], ctx["h"], ctx["l"], ctx["c"], ts, ctx["P"], cost=ctx["cost"], swap_bar=ctx["swap"],
+                     bos=ctx["bos"], bar_sec=bar_sec)
+    if s is None:                                              # bar pembuatan sudah tidak ada di data sumber
+        pl = row["plan"] or {}
+        exp = int(pl.get("expiry_bars") or PARAMS["Pending_Expiry_Bars"])
+        last_ts = ts[-1] if ts else 0
+        if row["status"] == "PENDING" and pl.get("created_ts") is not None and last_ts - int(pl["created_ts"]) > (exp + 1) * bar_sec:
+            J.update(row["id"], "EXPIRED", 0.0, note=f"C1: tidak terisi dalam {exp} bar (riwayat bar sejak order dibuat tidak tersedia lagi)")
+        return None, True
+    if row["status"] == "OPEN" and s.status == "PENDING":
+        return s, False
+    if s.status != row["status"] or s.status in J.ACTIVE:
+        closed_at = ts[s.closed_bar] + bar_sec if s.closed_bar is not None else None
+        J.update(row["id"], s.status, (s.pnl - s.cost_acc - s.swap_acc) if s.status not in J.CANCELLED else 0.0,
+                 plan=TR.plan_update(row["plan"], s, ts), note=s.reason, closed_at=closed_at)
+    return s, True
+
+
+def _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, done, mk=None, feed_at=None):
     """Perbarui order aktif jurnal untuk pair, gaya & mesin (ONE / KOMBINASI) ini; id di `done` dilewati lalu ditambahkan.
 
     - Setup masih dihasilkan putar ulang dengan level sama persis -> status dari engine (konsisten dengan uji replay).
@@ -298,7 +341,6 @@ def _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, d
       terisi dibatalkan dengan alasan "PASAR TUTUP" (gaya M5/H1). Putar ulang sesudah pasar buka memberi hasil yang sama
       (Engine.step membatalkan limit pada celah data).
     Mengembalikan [(baris, setup)] order aktif yang tidak dikenal engine (untuk K3 di tingkat jurnal)."""
-    from . import tracker as TR
     cfg = MODES[mode]
     bar_sec = cfg["minutes"] * 60
     eng = {s.key: s for s in E.setups}
@@ -321,31 +363,15 @@ def _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, d
                 J.update(row["id"], s.status, r if s.status not in J.CANCELLED else 0.0, plan=plan, note=s.reason, closed_at=closed_at)
         else:
             if ctx is None:
-                full = completed(df_all, cfg["minutes"], now)
-                P = dict(PARAMS, **MK.params(mode))
-                if combo:
-                    from .. import combo as CB
-                    P.update(CB.params(mode))
-                sp, swap = _costs(a, mode)
-                ctx = dict(o=full["o"].values, h=full["h"].values, l=full["l"].values, c=full["c"].values, ts=TR.epochs(full.index), P=P,
-                           cost=2 * sp, swap=swap, bos=[(ev["dir"], E.ts[ev["bar"]]) for ev in E.S.bos])
-            s, _x = TR.track(row, ctx["o"], ctx["h"], ctx["l"], ctx["c"], ctx["ts"], ctx["P"], cost=ctx["cost"], swap_bar=ctx["swap"],
-                             bos=ctx["bos"], bar_sec=bar_sec)
-            if s is None:                                          # bar pembuatan sudah tidak ada di data sumber
-                pl = row["plan"] or {}
-                exp = int(pl.get("expiry_bars") or PARAMS["Pending_Expiry_Bars"])
-                last_ts = ctx["ts"][-1] if ctx["ts"] else 0
-                if row["status"] == "PENDING" and pl.get("created_ts") is not None and last_ts - int(pl["created_ts"]) > (exp + 1) * bar_sec:
-                    J.update(row["id"], "EXPIRED", 0.0, note=f"C1: tidak terisi dalam {exp} bar (riwayat bar sejak order dibuat tidak tersedia lagi)")
+                ctx = _track_ctx(df_all, a, mode, combo, now, [(ev["dir"], E.ts[ev["bar"]]) for ev in E.S.bos], feed_at)
+            s, ok = _track_row(row, ctx, bar_sec)
+            if s is None:
                 LIVE.pop(row["key"], None)
                 continue
-            ts = ctx["ts"]
-            if s.status != row["status"] or s.status in J.ACTIVE:
-                closed_at = ts[s.closed_bar] + bar_sec if s.closed_bar is not None else None
-                J.update(row["id"], s.status, (s.pnl - s.cost_acc - s.swap_acc) if s.status not in J.CANCELLED else 0.0,
-                         plan=TR.plan_update(row["plan"], s, ts), note=s.reason, closed_at=closed_at)
             if s.status in J.ACTIVE:
                 alien.append((row, s))
+            if not ok:                                             # data lebih lama dari jurnal: keadaan order tidak ditimpa
+                continue
         st = s.status
         if shut and st == "PENDING":                              # pasar tutup sekarang: limit dipindah ke TERTUTUP
             why = MK.close_reason(mk["since"], int(E.P.get("Market_Gap_Min") or MK.GAP_MIN))
@@ -357,6 +383,55 @@ def _sync_rows(E, df, df_all, a, mode, nd, vpu, strat, combo, price_live, now, d
         else:
             LIVE.pop(row["key"], None)
     return alien
+
+
+def _is_market(row):
+    return _is_combo_key(row["key"]) and (row["plan"] or {}).get("entry") == "market"
+
+
+def track_market_rows(df_all, sym, mode, now=None, feed_at=None):
+    """Pelacak HARGA order KOMBINASI v4 (order market setup O) untuk satu pair & gaya: hanya bar harga tertutup - tanpa berita,
+    fundamental, konsensus 10 METODE atau putar ulang engine.
+
+    Order market selalu dilacak dari level jurnalnya sendiri di analisa penuh (_sync_rows -> _track_row: setup putar ulang tidak
+    pernah "sama persis" dengan order market karena order market tidak punya E2), dengan bar, parameter & biaya yang sama
+    (_track_ctx) - hasil di sini = hasil analisa penuh. Bedanya: tidak ikut tertahan saat sumber berita/fundamental atau jalur
+    analisa lambat. Dulu pelacak order KOMBINASI menjalankan analisa penuh (batas 180 dtk) hanya untuk memeriksa SL/TP: satu
+    sumber lambat -> batas waktu terlewati -> posisi tetap "berjalan" walau sudah kena SL, dan slot K3 (satu posisi per pair)
+    tertahan sehingga tidak ada sinyal baru. Dijalankan di jalur CPU (cpu.run), berurutan dengan analyze_frame, sehingga jurnal
+    tidak ditulis bersamaan. Mengembalikan jumlah order aktif KOMBINASI pair & gaya ini yang BUKAN order market (limit versi
+    lama: tetap dilacak analisa penuh)."""
+    a = BY_SYM[sym.upper()]
+    cfg = MODES[mode]
+    rows = [r for r in J.active_all(a["sym"]) if r["mode"] == mode and _is_combo_key(r["key"])]
+    mine = [r for r in rows if _is_market(r)]
+    if not mine:
+        return len(rows)
+    ctx = _track_ctx(df_all, a, mode, True, now, (), feed_at)
+    if ctx["last"] is None:
+        return len(rows)
+    bar_sec = cfg["minutes"] * 60
+    mk = MK.state(df_all.index, cfg["minutes"], now, feed_at)
+    shut = bool(mk.get("open") is False and ctx["P"].get("Market_Close_Cancel"))
+    run = df_all[df_all.index > ctx["last"]]
+    price_live = float(df_all["c"].iloc[-1])
+    for row in mine:
+        s, ok = _track_row(row, ctx, bar_sec)
+        if s is None:
+            LIVE.pop(row["key"], None)
+            continue
+        if not ok:
+            continue
+        st = s.status
+        if shut and st == "PENDING":                              # pasar tutup sekarang: order yang belum terisi batal (sama dengan _sync_rows)
+            J.update(row["id"], "CANCEL", 0.0, note=MK.close_reason(mk["since"], int(ctx["P"].get("Market_Gap_Min") or MK.GAP_MIN)),
+                     closed_at=mk["since"])
+            st = "CANCEL"
+        if st in J.ACTIVE:
+            LIVE[row["key"]] = dict(_live(s, price_live), sym=a["sym"], asof=int(time.time()), prov=provisional(s, run))
+        else:
+            LIVE.pop(row["key"], None)
+    return len(rows) - len(mine)
 
 
 def fib_out(E, ts, nd, mode):
@@ -581,10 +656,41 @@ async def usd_per_unit(a):
         return None
 
 
+FUND_TIMEOUT = 45         # detik: batas tunggu data fundamental/berita per analisa (lihat _fund)
+FUND_KEEP = 900           # detik: hasil fundamental terakhir pair & gaya ini dipakai bila pengambilan baru melewati batas
+_FUND = {}                # (pair, gaya) -> dict(task, val, at)
+
+
+async def _fund(sym, mode):
+    """fundamental.gather dengan batas waktu FUND_TIMEOUT. Dulu analisa menunggu tanpa batas: sumber berita/dunia yang lambat
+    (atau antrean jalur CPU untuk katalis) membuat seluruh analisa melewati batas runner (180 dtk) - tidak ada sinyal baru dan
+    order tidak dipantau. Pengambilan tetap selesai di latar (shield, satu pengambilan per pair & gaya) dan hasilnya dipakai
+    analisa berikutnya; sementara itu dipakai hasil terakhir (maks. FUND_KEEP detik). Tanpa hasil sama sekali -> error, sama
+    dengan saat pengambilan gagal (analisa berjalan tanpa data fundamental)."""
+    from .. import fundamental
+    from ...http import background
+    loop = asyncio.get_running_loop()
+    ent = _FUND.setdefault((sym, mode), {})
+    task = ent.get("task")
+    if task is None or task.done() or task.get_loop() is not loop:
+        task = background(fundamental.gather(sym, mode))
+
+        def keep(f, ent=ent):
+            if not f.cancelled() and f.exception() is None:
+                ent.update(val=f.result(), at=time.time())
+        task.add_done_callback(keep)
+        ent["task"] = task
+    try:
+        return await asyncio.wait_for(asyncio.shield(task), FUND_TIMEOUT)
+    except asyncio.TimeoutError:
+        if ent.get("val") is not None and time.time() - ent.get("at", 0) <= FUND_KEEP:
+            return ent["val"]
+        raise
+
+
 async def analyze(sym, mode, new_ok=None, issue=True, combo=False):
     from ... import cpu
     from ...providers import yahoo
-    from .. import fundamental
     a = BY_SYM.get(sym.upper())
     if not a:
         raise ValueError(f"simbol tidak dikenal: {sym}")
@@ -604,7 +710,7 @@ async def analyze(sym, mode, new_ok=None, issue=True, combo=False):
             d1 = None
     fund = None
     try:
-        fund = await fundamental.gather(a["sym"], mode)
+        fund = await _fund(a["sym"], mode)
         fund = _shock(fund, df, mode)
     except Exception:
         fund = None

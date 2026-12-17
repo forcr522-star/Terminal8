@@ -109,15 +109,23 @@ def preclose_reason(at):
 
 
 # ------------------------------------------------------------------------------------------------ 2. bar final
-def final_bars(df, minutes, now=None, gap_min=GAP_MIN):
+def final_bars(df, minutes, now=None, gap_min=GAP_MIN, feed_at=None):
     """Bar yang SUDAH FINAL. Dibuang dari ekor data:
       - bar yang masih berjalan (akhir bar > sekarang), termasuk baris "live" sumber yang tidak sejajar;
       - bar terbaru yang secara jam sudah lewat tetapi belum disusul bar berikutnya, selama pasar belum >= gap_min menit
-        sepi: sumber tertunda / revisi bisa masih mengubahnya. Sesudah pasar tutup, bar terakhir itu final."""
+        sepi: sumber tertunda / revisi bisa masih mengubahnya. Sesudah pasar tutup, bar terakhir itu final.
+    feed_at = detik epoch data diambil dari sumber (bila diketahui). Data hanya lengkap sampai saat itu: saat sumber gagal,
+    cache mengembalikan data lama, dan bar yang masih berjalan ketika data itu diambil (setengah jadi) tidak boleh menjadi
+    "final" hanya karena jam dinding sudah lewat - itu repaint. Waktu acuan = yang lebih awal dari sekarang dan feed_at."""
     n = len(df)
     if n == 0:
         return df
     now = _now(now)
+    if feed_at is not None:
+        try:
+            now = min(now, pd.Timestamp(float(feed_at), unit="s"))
+        except Exception:
+            pass
     bar = pd.Timedelta(minutes=minutes)
     idx = df.index
     k = n

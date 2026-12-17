@@ -1,0 +1,41 @@
+TERMINAL — PAKET PORTABLE V8
+============================
+
+1. Ekstrak folder terminal-app ke lokasi yang mudah diakses.
+2. Klik dua kali install.bat dan tunggu proses selesai.
+3. Klik dua kali start.bat.
+4. Launcher membuka 7 terminal dan menatanya ke grid 3x3 monitor utama:
+   - baris 1: NEWS AGENT | TEKNIKAL AGENT | FUNDAMENTAL AGENT
+   - baris 2: VOLUME AGENT | QUANT AGENT | TERMINAL SERVER (UTAMA)
+   - baris 3: FEBRIAN AGENT (kolom 1); dua slot lain kosong.
+5. Di jendela TERMINAL SERVER, tunggu baris "CF : AKTIF", lalu buka link ADMIN/USER
+   yang tampil di bagian atas (juga tersimpan di data\LINK.txt).
+
+Catatan:
+- Python 3.10+ diperlukan. install.bat dapat mencoba memasangnya lewat winget.
+- Paket ini tidak membawa database, virtual environment, cache, atau kunci akses dari PC lain.
+- Saat pertama dijalankan, kunci admin/user dibuat otomatis di folder data dan dicetak di jendela utama.
+- Ollama bersifat opsional. Jika tidak tersedia, aplikasi tetap berjalan dengan ringkasan berbasis aturan.
+- Untuk penggunaan lokal, alamat biasanya http://127.0.0.1:8787/.
+- Jangan membagikan URL/kunci ADMIN kepada orang lain.
+- Helper memakai area kerja monitor utama dan menyisakan taskbar.
+
+Perubahan yang termasuk dalam paket ini:
+- Background peta agent biru-hitam dengan grid kotak dan bercak warna cyan/violet/blue.
+- Ikon dan kartu agent modern.
+- Launcher 7 jendela (5 agent + TERMINAL SERVER + FEBRIAN) dengan penataan otomatis grid 3x3.
+- TERMINAL SERVER: panel tetap (link tidak tertimbun), verifikasi & pembuatan ulang tunnel
+  Cloudflare otomatis (error 1033), data\LINK.txt dan data\server.log.
+- start.bat diperbaiki: akhiran baris CRLF dan tanpa "&" di echo (penyebab "'server' is not recognized").
+- Toleransi SQLite 30 detik untuk akses bersamaan antar proses agent.
+- DASHBOARD FULLSCREEN: semua panel muat satu layar tanpa scroll + tombol LAYAR PENUH.
+- LIVE NEWS TV di DASHBOARD (YouTube gratis, tanpa API key): 1/2/4 layar, bisukan/nyalakan audio,
+  satu layar bersuara, suara otomatis mengecil saat notifikasi dibacakan, tambah channel sendiri.
+- Gudang informasi bot: 110 feed berita ekonomi (rilis resmi BoJ/RBA/BIS/BLS/BEA, NYT, Guardian,
+  Economist, FT, WSJ, DW, Sky, NPR, Nikkei, Economic Times, Investing, media Indonesia, topik Google News).
+- Menu SIGNAL: terbuka instan dari data tersimpan; order yang entry-nya tersentuh langsung pindah ke tab
+  TERBUKA; order strategi lain tetap tampil (lencana 10M/ONE).
+- GPR Index: tanggal & umur data resmi ditampilkan (lencana TERLAMBAT), dicek ulang tiap jam, ditambah GPR LIVE
+  (estimasi realtime dari berita geopolitik 24 jam); bot tidak lagi memakai GPR basi.
+- Berita REALTIME: Bluesky Jetstream (push ±1 dtk), Telegram tiap 10 dtk, Bloomberg tiap 15 dtk (ETag/304),
+  angka rilis data ekonomi diambil tiap 3 dtk di jam rilis, dan berita didorong ke browser seketika (SSE).

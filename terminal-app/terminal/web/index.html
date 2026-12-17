@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04060a">
+<title>Terminal</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307090c'/%3E%3Cpath d='M16 4a12 12 0 0 1 12 12' stroke='%23f0a92e' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M8 20l4.5-5.5 4 3.3 6.5-7.6' stroke='%23f0a92e' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/fonts/plex-cond-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/plex-mono-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/chakra-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/chakra-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Menu"></nav>
+  <div id="main">
+    <header id="top">
+      <button id="burger" aria-label="Buka menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h11M4 17h16"/></svg></button>
+      <div id="titlewrap"><small id="eyebrow">OVERVIEW</small><div id="title">DASHBOARD</div></div>
+      <button id="hbtn" title="Status sumber data" style="display:none"></button>
+      <div id="searchwrap"><button id="search" type="button" aria-label="Cari"><span class="ic"></span><span class="sph">Cari menu, simbol, berita…</span><kbd>Ctrl K</kbd></button></div>
+      <div id="tbtools"></div>
+      <div id="clocks"></div>
+      <button id="logout" type="button" title="Logout — keluar dari terminal (masuk lagi dengan kunci akses)" aria-label="Logout" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>LOGOUT</span></button>
+    </header>
+    <div id="tickerbar"><div id="ticker"></div></div>
+    <div id="alertbar"></div>
+    <div id="stripbar"></div>
+    <main id="view"></main>
+    <div id="hmodal" style="display:none"></div>
+  </div>
+</div>
+<script src="vendor/echarts.min.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="core.js"></script>
+<script src="v_pizza.js"></script>
+<script src="v_dashboard.js"></script>
+<script src="v_macro.js"></script>
+<script src="v_market.js"></script>
+<script src="v_cb.js"></script>
+<script src="v_fiscal.js"></script>
+<script src="v_intel.js"></script>
+<script src="v_cmap.js"></script>
+<script src="v_etf.js"></script>
+<script src="v_financials.js"></script>
+<script src="v_participant.js"></script>
+<script src="v_globe.js"></script>
+<script src="v_geo.js"></script>
+<script src="v_supply.js"></script>
+<script src="v_quant.js"></script>
+<script src="v_futures.js"></script>
+<script src="v_signal.js"></script>
+<script src="v_signal_one.js"></script>
+<script src="v_heatmap.js"></script>
+<script src="think_map.js"></script>
+<script src="v_think.js"></script>
+<script src="v_tools.js"></script>
+<script src="v_squawk.js"></script>
+<script src="v_notify.js"></script>
+<script src="v_livetv.js"></script>
+<script src="v_livecam.js"></script>
+<script src="v_chart.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>
